@@ -487,7 +487,7 @@ local function buildMine(v)
     local card = W.Card(v, "", "")
     card:SetPoint("TOPLEFT")
     card:SetPoint("TOPRIGHT")
-    card:SetHeight(94)
+    card:SetHeight(124)
     mineUI.card = card
     -- My comp as it fills, five-player groups only.
     mineUI.slots = {}
@@ -536,16 +536,36 @@ local function buildMine(v)
     mineUI.listKey = W.Button(card, "List my key", 96, 24)
     mineUI.listKey:SetScript("OnClick", function() G:ListMyKey() end)
     mineUI.listKey.tip = "Opens the Group Finder. Click Dungeons, then Start a Group: it fills in your keystone. Then List Group."
+    -- Tell the guild's wording, the same setting as on Post a group, so it
+    -- can change without leaving this page.
+    local says = W.FS(card, 11, C.text2)
+    says:SetPoint("TOPLEFT", 14, -98)
+    says:SetText("Tell the guild:")
+    mineUI.announce = W.EditBox(card, 10, 22, "{key} - needs {needs}. Whisper me to join!")
+    mineUI.announce:SetPoint("LEFT", says, "RIGHT", 8, 0)
+    mineUI.announce:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+    mineUI.announce:SetMaxLetters(200)
+    mineUI.announce.onChange = function(s)
+        G.setOpt("announce", s:GetText())
+        UI:Refresh()
+    end
+    mineUI.announce:SetScript("OnEnter", function(s)
+        GameTooltip:SetOwner(s, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("{key}, {needs} and {name} are filled in.", 1, 1, 1, 1, true)
+        if G.mine then GameTooltip:AddLine("Right now it would say:\n" .. (G:AnnounceText(G.mine) or ""), nil, nil, nil, true) end
+        GameTooltip:Show()
+    end)
+    mineUI.announce:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local cols = {}
     for i, c in ipairs(COLS) do cols[i] = { c[1], c[2] } end
-    GU.Header(v, -104, cols)
+    GU.Header(v, -134, cols)
     mineUI.list = W.List(v, 36, askRow, askUpdate)
-    mineUI.list:SetPoint("TOPLEFT", 0, -126)
+    mineUI.list:SetPoint("TOPLEFT", 0, -156)
     mineUI.list:SetPoint("BOTTOMRIGHT")
     mineUI.empty = W.FS(v, 12, C.text3)
-    mineUI.empty:SetPoint("TOPLEFT", 8, -136)
-    mineUI.empty:SetPoint("TOPRIGHT", -8, -136)
+    mineUI.empty:SetPoint("TOPLEFT", 8, -166)
+    mineUI.empty:SetPoint("TOPRIGHT", -8, -166)
     mineUI.empty:SetWordWrap(true)
 end
 
@@ -615,6 +635,7 @@ local function refreshMine()
             anchor = b
         end
     end
+    if not mineUI.announce:HasFocus() then mineUI.announce:SetText(G.opt("announce") or "") end
     local asks = G:Asks()
     mineUI.list:SetData(asks, true)
     mineUI.empty:SetText(#asks == 0 and (p or listed) and

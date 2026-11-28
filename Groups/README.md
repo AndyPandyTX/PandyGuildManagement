@@ -145,7 +145,7 @@ to the top, tinted so it's clear why they're out of order. On your own key:
 
 **Tell the guild** (on My group, or `/pgg tell`) says in guild chat, with
 your keystone's link: "[Keystone: The Blinding Vale (14)] - needs 1 Tank, 2
-DPS. Whisper me to join!" Change the wording on Post a group: `{key}`,
+DPS. Whisper me to join!" Change the wording on My group or Post a group: `{key}`,
 `{needs}` and `{name}` are filled in. At most once a minute, and never from
 inside an instance. `/pgg list` opens the Group Finder to list your key.
 Guildies without this module show up too if they run anything with
