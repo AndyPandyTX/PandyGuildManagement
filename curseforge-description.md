@@ -67,6 +67,11 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - **Who can craft...:** search a recipe or shift-click an item to see every guildie who knows it, online first
 - A **Guild crafters** panel on Blizzard's profession window lists who in the guild knows the recipe you're looking at
 
+**Guild notes**
+- Notes for the whole guild, such as who brings which flasks, food and raid mats
+- Everyone with the addon can read them; officers add, change and delete them
+- Shows who last changed each note, and when
+
 **Member profiles**
 - Join date, M+ score, raid progress (with RaiderIO installed), professions, teams, notes and their characters
 - Last 10 raids, history, and a private note only you can see

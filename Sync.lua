@@ -1,6 +1,6 @@
--- Sync.lua: shares raid teams, raid nights and hand-made alt links with
--- everyone in the guild running the addon, over hidden guild addon messages.
--- Private notes and settings are never sent.
+-- Sync.lua: shares raid teams, raid nights, hand-made alt links and the
+-- guild's notes with everyone in the guild running the addon, over hidden
+-- guild addon messages. Private notes and settings are never sent.
 --
 -- WHO MAY WRITE: officers only, and that is checked by every receiver, not
 -- just the sender's UI. A record is applied only if its sender is an officer
@@ -53,6 +53,10 @@
 --                                                   profession's list in pieces, each
 --                                                   readable alone (Crafters.lua)
 --   W Y Z w y z h                                   play-time hours (Activity.lua)
+--   n id u piece pieces text                        a guild note (Notes.lua), in
+--                                                   pieces: "by\ntitle\ntext" cut up,
+--                                                   used once every piece is in
+--   k id u                                          guild note deleted
 --
 -- MODULES: the letters above are the core's. Modules claim one of their own
 -- with PGM.SyncRegister: G is the group finder's (Groups\), and F I N Q U X are
@@ -108,6 +112,8 @@ local function store()
     s.raidGone = s.raidGone or {}
     s.alias = s.alias or {}
     s.joinU = s.joinU or {}
+    s.noteDel = s.noteDel or {}
+    g.notes = g.notes or {}
     g.linkU = g.linkU or {}
     g.users = g.users or {}
     g.claims = g.claims or {}
@@ -602,6 +608,52 @@ function PGM:SyncOfficerRank(rank)
     send("1C", s.cfgU, rank or "")
 end
 
+-- ---- guild notes (Notes.lua) ----
+
+local NOTE_PIECES = 12
+
+-- Cut into pieces of at most `room` bytes, never inside a character.
+local function notePieces(whole, room)
+    local out, from = {}, 1
+    while from <= #whole do
+        local to = math.min(#whole, from + room - 1)
+        while to < #whole and to > from do
+            local b = whole:byte(to + 1)
+            if b < 0x80 or b >= 0xC0 then break end
+            to = to - 1
+        end
+        out[#out + 1] = whole:sub(from, to)
+        from = to + 1
+    end
+    return out
+end
+
+local function sendNote(id, e)
+    local function line(v) return (clean(v):gsub("\n", " ")) end
+    local whole = line(e.by or "") .. "\n" .. line(e.title or "") .. "\n" .. clean(e.text)
+    local head = #table.concat({ "1n", id, e.u or 0, NOTE_PIECES, NOTE_PIECES, "" }, SEP)
+    local pieces = notePieces(whole, 250 - head)
+    if #pieces > NOTE_PIECES then return end
+    for i, text in ipairs(pieces) do send("1n", id, e.u or 0, i, #pieces, text) end
+end
+
+function PGM:SyncNote(id)
+    local g = store()
+    local e = g and g.notes[id]
+    if not e then return end
+    mine(e.u)
+    sendNote(id, e)
+end
+
+-- Stamped past the note's own stamp, so the delete is the newest word on it.
+function PGM:SyncNoteDeleted(id, noteU)
+    local _, s = store()
+    if not s then return end
+    s.noteDel[id] = PGM.Stamp(math.max(s.noteDel[id] or 0, noteU or 0))
+    mine(s.noteDel[id])
+    send("1k", id, s.noteDel[id])
+end
+
 -- ============================================================
 -- CATCH-UP
 -- ============================================================
@@ -691,6 +743,12 @@ local function dump(target, since)
             end
         end
     end
+    for id, e in pairs(g.notes) do
+        if (e.u or 0) > since then sendNote(id, e) n = n + 1 end
+    end
+    for id, u in pairs(s.noteDel) do
+        if u > since then send("1k", id, u) n = n + 1 end
+    end
     send("1E", target, n, s.newest)   -- bulk too, so it arrives after what it follows
     bulkMode, dumping = false, false
 end
@@ -776,7 +834,7 @@ local handlers = {}
 PGM.SyncHandlers = handlers
 
 -- Record letters the core uses, and the ones kept for modules (see WIRE).
-local CORE_KINDS = "HVORETKMASPDCJBWYZLwyzhr"
+local CORE_KINDS = "HVORETKMASPDCJBWYZLwyzhrnk"
 
 -- A module claims a record letter: fn(fields, sender, senderRec) gets each
 -- record of that kind from a guild member, never one of our own. False if
@@ -994,6 +1052,50 @@ function handlers.J(f)
             changed("ROSTER")
         end
     end
+end
+
+-- A guild note's pieces; the note is used once they're all in. A deleted
+-- note stays deleted.
+local noteParts = {}   -- [id] = { u, n, got = { [piece] = text }, count }
+
+function handlers.n(f)
+    local g, s = store()
+    local id, u, i, n = f[2], clampU(f[3]), tonumber(f[4]), tonumber(f[5])
+    if not (id and id ~= "" and #id <= 32 and u and i and n and n >= 1 and n <= NOTE_PIECES
+            and i >= 1 and i <= n and f[6]) then
+        return
+    end
+    if s.noteDel[id] then return end
+    local have = g.notes[id]
+    if have and u <= (have.u or 0) then return end
+    local parts = noteParts[id]
+    if parts and parts.u > u then return end   -- a newer edit is already coming in
+    if not parts or parts.u ~= u or parts.n ~= n then
+        parts = { u = u, n = n, got = {}, count = 0 }
+        noteParts[id] = parts
+    end
+    if parts.got[i] then return end
+    parts.got[i] = f[6]
+    parts.count = parts.count + 1
+    if parts.count < n then return end
+    noteParts[id] = nil
+    local by, title, text = table.concat(parts.got, "", 1, n):match("^([^\n]*)\n([^\n]*)\n(.*)$")
+    if not (title and title ~= "") then return end
+    g.notes[id] = { title = PGM.NoteCut(title, PGM.NOTE_TITLE_MAX), text = PGM.NoteCut(text, PGM.NOTE_TEXT_MAX),
+                    by = by ~= "" and by or nil, u = u }
+    applied(u)
+    changed("NOTES")
+end
+
+function handlers.k(f)
+    local g, s = store()
+    local id, u = f[2], clampU(f[3])
+    if not (id and id ~= "" and #id <= 32 and u) or (s.noteDel[id] or 0) >= u then return end
+    s.noteDel[id] = u
+    g.notes[id] = nil
+    noteParts[id] = nil
+    applied(u)
+    changed("NOTES")
 end
 
 -- A player about their own character, or an officer relaying claims in a
@@ -1333,7 +1435,8 @@ end
 
 -- Records that write shared data: officers only. "C" is checked inside
 -- (guild master only). H/O/R/E are control messages, open to everyone.
-local WRITES = { T = true, K = true, M = true, A = true, S = true, P = true, D = true, J = true }
+local WRITES = { T = true, K = true, M = true, A = true, S = true, P = true, D = true, J = true,
+                 n = true, k = true }
 
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("CHAT_MSG_ADDON")

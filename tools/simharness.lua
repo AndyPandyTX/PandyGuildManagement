@@ -214,7 +214,7 @@ local function newClient(guid, name)
         end,
     }
     local NS = {}
-    for _, f in ipairs({ "Core.lua", "Club.lua", "Roster.lua", "GuildEvents.lua", "Alts.lua", "Attendance.lua", "Teams.lua", "Sync.lua", "Grm.lua", "Activity.lua", "Bulk.lua", "Crafters.lua", "Check.lua" }) do
+    for _, f in ipairs({ "Core.lua", "Club.lua", "Roster.lua", "GuildEvents.lua", "Alts.lua", "Attendance.lua", "Teams.lua", "Sync.lua", "Grm.lua", "Activity.lua", "Bulk.lua", "Crafters.lua", "Notes.lua", "Check.lua" }) do
         local fn, err = load(FILES[f], "@" .. f, "t", env)
         if not fn then error(err) end
         fn("PandyGuildManagement", NS)
@@ -462,6 +462,143 @@ do
         if c.PGM:TeamById(race.id) then left[#left + 1] = c.name or "?" end
     end
     check(#left == 0, "every copy agrees the team is gone (" .. table.concat(left, ",") .. ")")
+end
+
+print("-- guild notes")
+do
+    local function note(c, title)
+        for _, n in ipairs(c.PGM:Notes()) do if n.title == title then return n end end
+    end
+    check(C.PGM:SaveNote(nil, "Hack", "x") == nil, "a member can't write a note")
+    check(A.PGM:SaveNote(nil, "  ", "x") == nil, "a note needs a title")
+    -- A long note, with lines and accented letters, goes out in pieces.
+    local lines = {}
+    for i = 1, 60 do lines[i] = ("%d. Flasks: Nattypandy, Feasts: Magicpayne, Mats: Tiferis (élixirs)"):format(i) end
+    local long = table.concat(lines, "\n")
+    local id = A.PGM:SaveNote(nil, "Raid mats", long)
+    check(id ~= nil, "an officer writes a note")
+    local kept = A.PGM:NoteById(id)
+    check(kept and #kept.text <= A.PGM.NOTE_TEXT_MAX and #kept.text > 1900, "it's cut to the cap (" .. (kept and #kept.text or 0) .. " bytes)")
+    check(kept and kept.text:sub(-1):byte() < 0x80 or kept.text:sub(-2):match("[\192-\244][\128-\191]$"),
+        "...between characters, not inside one")
+    run(20)
+    for _, c in ipairs({ B, C, D }) do
+        local n = note(c, "Raid mats")
+        check(n and n.text == kept.text and n.by == "Nattypandy", c.name .. " got the note whole, and who wrote it")
+    end
+    B.PGM:SaveNote(id, "Raid mats", "Flasks: Magicpayne")
+    run(10)
+    local n = note(C, "Raid mats")
+    check(n and n.text == "Flasks: Magicpayne" and n.by == "Magicpayne", "another officer's edit reaches a member")
+    check(#C.PGM:Notes() == 1, "an edit doesn't make a second note")
+    -- A member's copy forging a note is ignored.
+    C.env.C_ChatInfo.SendAddonMessage("PandyGuildMgmt", table.concat({ "1n", id, tostring(BASE + T + 60), "1", "1", "Codiex\nRaid mats\nhacked" }, "\031"), "GUILD")
+    run(3)
+    check(note(A, "Raid mats").text == "Flasks: Magicpayne", "a member's forged note is ignored")
+    -- An older copy of a piece (a resend from a reload) doesn't undo the edit.
+    A.env.C_ChatInfo.SendAddonMessage("PandyGuildMgmt", table.concat({ "1n", id, tostring(kept.u), "1", "1", "Nattypandy\nRaid mats\nold" }, "\031"), "GUILD")
+    run(3)
+    check(note(C, "Raid mats").text == "Flasks: Magicpayne", "an older version doesn't win")
+    local id2 = A.PGM:SaveNote(nil, "Raid rules", "Be on time.")
+    run(10)
+    -- Someone who wasn't online gets them in their catch-up.
+    local NL = newClient(gid(26), "Yinsane")
+    run(90)
+    check(note(NL, "Raid mats") and note(NL, "Raid mats").text == "Flasks: Magicpayne", "a late joiner gets the notes in catch-up")
+    check(note(NL, "Raid rules") ~= nil, "...all of them")
+    check(C.PGM:DeleteNote(id2) == false, "a member can't delete a note")
+    A.PGM:DeleteNote(id2)
+    run(10)
+    check(note(B, "Raid rules") == nil and note(C, "Raid rules") == nil and note(NL, "Raid rules") == nil, "a delete reaches everyone")
+    -- The deleted note's last version, heard late, doesn't bring it back.
+    B.env.C_ChatInfo.SendAddonMessage("PandyGuildMgmt", table.concat({ "1n", id2, tostring(BASE + T), "1", "1", "Magicpayne\nRaid rules\nback" }, "\031"), "GUILD")
+    run(3)
+    check(note(C, "Raid rules") == nil, "a deleted note stays deleted")
+    -- The Notes page, drawn with stand-ins that keep text and click
+    -- handlers: an officer adds, edits and deletes; a member only reads.
+    local function notesPage(c)
+        local MockMT = {}
+        local function Mock() return setmetatable({}, MockMT) end
+        MockMT.__index = function() return Mock() end
+        MockMT.__call = function() return Mock() end
+        local function box()
+            local b, text = Mock(), ""
+            rawset(b, "SetScript", function(self, k, f) rawset(self, k, f) end)
+            rawset(b, "SetText", function(_, t) text = t end)
+            rawset(b, "GetText", function() return text end)
+            rawset(b, "HasFocus", function() return false end)
+            rawset(b, "GetStringHeight", function() return 12 end)
+            return b
+        end
+        local shown = {}
+        local W = setmetatable({}, { __index = function() return function() return box() end end })
+        rawset(W, "List", function(_, _, buildRow, updateRow)
+            local l = Mock()
+            rawset(l, "SetData", function(self, data)
+                for i, d in ipairs(data or {}) do updateRow(buildRow(self, i), d, i) end
+            end)
+            return l
+        end)
+        local UI = { W = W, tabs = {} }
+        function UI:AddTab(t) self.tabs[t.id] = t end
+        function UI:Refresh() end
+        local realUI, realCreate = c.PGM.UI, c.env.CreateFrame
+        c.PGM.UI = UI
+        c.env.CreateFrame = function() return box() end
+        c.env.GameTooltip = Mock()
+        c.env.StaticPopupDialogs = {}
+        c.env.StaticPopup_Show = function(which, a, b, data) shown[#shown + 1] = { which, a, data } end
+        local fn, err = load(FILES["UI/Notes.lua"], "@UI/Notes.lua", "t", c.env)
+        if not fn then error(err) end
+        fn("PandyGuildManagement", c.NS)
+        local tab, page = UI.tabs.notes, Mock()
+        tab.build(page)
+        tab.refresh(page)
+        return tab, page, shown, function() c.PGM.UI, c.env.CreateFrame = realUI, realCreate end
+    end
+    local ok, why = pcall(function()
+        local tab, page, shown, done = notesPage(A)
+        local new, save = rawget(page, "new"), rawget(page, "save")
+        new.OnClick(new)
+        tab.refresh(page)
+        rawget(page, "titleBox"):SetText("Loot rules")
+        rawget(page, "area").edit:SetText("Council decides.")
+        save.OnClick(save)
+        tab.refresh(page)
+        local n = note(A, "Loot rules")
+        check(n and n.text == "Council decides.", "the Notes page: an officer adds a note")
+        check(rawget(page, "body"):GetText() == "Council decides.", "...and it shows")
+        local editB = rawget(page, "edit")
+        editB.OnClick(editB)
+        tab.refresh(page)
+        check(rawget(page, "titleBox"):GetText() == "Loot rules", "...Edit fills in the note")
+        rawget(page, "area").edit:SetText("Council decides. Ties roll.")
+        save.OnClick(save)
+        tab.refresh(page)
+        check(note(A, "Loot rules").text == "Council decides. Ties roll.", "...and Save changes it")
+        new.OnClick(new)
+        tab.refresh(page)
+        rawget(page, "titleBox"):SetText("")
+        save.OnClick(save)
+        check(rawget(page, "why"):GetText() ~= "", "...a note with no title says why it wasn't saved")
+        local cancel = rawget(page, "cancel")
+        cancel.OnClick(cancel)
+        tab.refresh(page)
+        local del = rawget(page, "delete")
+        del.OnClick(del)
+        check(#shown == 1 and shown[1][2] == "Loot rules", "...Delete asks first")
+        A.env.StaticPopupDialogs.PANDYGUILD_DELETE_NOTE.OnAccept(nil, shown[1][3])
+        tab.refresh(page)
+        check(note(A, "Loot rules") == nil, "...and deletes")
+        done()
+        local _, mpage, _, mdone = notesPage(C)
+        check(rawget(mpage, "body"):GetText() == "Flasks: Magicpayne", "a member reads the notes")
+        mdone()
+    end)
+    check(ok, "the Notes page draws (" .. tostring(why) .. ")")
+    run(10)
+    A.PGM:DeleteNote(id)
+    run(10)
 end
 
 print("-- play-time activity")

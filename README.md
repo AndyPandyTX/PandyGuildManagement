@@ -14,6 +14,8 @@ raiding guilds:
   roles, Core/Trial/Bench, raid-buff coverage and per-team attendance
 - **Guild sync:** teams, raid nights and alt links shared with everyone running
   the addon, editable only by officers and raid leaders
+- **Guild notes:** notes officers write and everyone can read, such as who
+  brings which raid mats
 - **Alts:** detected from alt ranks, guild-note formats and your own account
 - **Raid attendance:** recorded automatically, no setup
 - **Play-time activity:** average and peak online, the guild's busiest times,
@@ -131,6 +133,13 @@ your local time. Each profile also shows that member's play time.
 ![Professions](screenshots/05-professions.png)
 
 ![Guild crafters on the profession window](screenshots/11-guild-crafters.png)
+
+**Notes.** The guild's notes, such as who brings which flasks, food and raid
+mats, or the raid rules. Everyone running the addon can read them; officers
+see New note, Edit and Delete. Up to 20 notes, each with a title and about
+2,000 characters. Each note shows who last changed it and when. An officer's
+change reaches everyone online within seconds, and anyone who was offline gets
+it in their catch-up when they log in.
 
 **Raid Teams.** Run as many teams as you like:
 - Each team has a name, a schedule note and a roster.
@@ -374,8 +383,8 @@ Everyone in the guild running the addon shares one set of data, over hidden
 guild addon messages.
 
 - **Shared with everyone:** raid teams (members, roles, status, note tags,
-  schedule), recorded raid nights, alt links made by officers, and which of
-  their own characters players have linked.
+  schedule), recorded raid nights, alt links made by officers, the guild's
+  notes, and which of their own characters players have linked.
 - **Never shared:** private notes, settings and your accent colour.
 - **Who can edit:** officers only. Everyone else sees shared teams and raid
   nights read-only, with the edit buttons hidden. The one thing anyone can

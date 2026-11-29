@@ -32,6 +32,7 @@ Progress.lua
 Stats.lua
 Bulk.lua
 Crafters.lua
+Notes.lua
 Loot.lua
 Check.lua
 
@@ -54,6 +55,7 @@ UI\Settings.lua
 UI\Export.lua
 UI\GuildFrame.lua
 UI\Crafters.lua
+UI\Notes.lua
 UI\Minimap.lua
 
 # The group finder, after everything above (it uses all of it).

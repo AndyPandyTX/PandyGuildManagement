@@ -17,7 +17,7 @@ local WIDTH, HEIGHT, SIDE_W, SIDE_ICONS = 1020, 660, 210, 48
 
 -- Sidebar sections, in order. A page not listed lands in the last one.
 local NAV = {
-    { heading = "Guild",   ids = { "overview", "roster", "activity", "professions" } },
+    { heading = "Guild",   ids = { "overview", "roster", "activity", "professions", "notes" } },
     { heading = "Raiding", ids = { "teams", "raids", "loot" } },
     { heading = "Groups",  ids = { "groups", "free", "chat", "keys" } },   -- the group finder (Groups\)
     { heading = "Records", ids = { "log", "users", "bulk", "settings" } },
@@ -27,6 +27,7 @@ local NAV_ICONS = {
     overview    = "Interface\\Icons\\INV_Misc_Spyglass_03",
     roster      = "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend",
     professions = "Interface\\Icons\\Trade_BlackSmithing",
+    notes       = "Interface\\Icons\\INV_Misc_Note_01",
     activity    = "Interface\\Icons\\INV_Misc_PocketWatch_02",
     teams       = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     raids       = "Interface\\Icons\\Achievement_Boss_Ragnaros",
@@ -597,6 +598,7 @@ PGM:On("TEAMS", queueRefresh)
 PGM:On("SYNC", queueRefresh)
 PGM:On("ACTIVITY", queueRefresh)
 PGM:On("LOG", queueRefresh)
+PGM:On("NOTES", queueRefresh)
 
 -- UI-only messages (window moved, and so on).
 local uiListeners = {}
