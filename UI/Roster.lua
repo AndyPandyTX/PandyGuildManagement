@@ -383,18 +383,15 @@ function UI:MemberMenu(owner, guid, extra)
 end
 
 -- Shared member actions.
+-- By the name the game's commands take: Name-Realm on retail, the plain
+-- two-word name on WoW Forever (see PGM.CommandName).
 function UI:Whisper(rec)
-    local target = rec.name
-    if ChatFrameUtil and ChatFrameUtil.SendTell then
-        ChatFrameUtil.SendTell(target)
-    elseif ChatFrame_SendTell then
-        ChatFrame_SendTell(target)
-    end
+    PGM.OpenWhisper(PGM.CommandName(rec))
 end
 
 function UI:Invite(rec)
     if C_PartyInfo and C_PartyInfo.InviteUnit then
-        C_PartyInfo.InviteUnit(rec.name)
+        C_PartyInfo.InviteUnit(PGM.CommandName(rec))
     end
 end
 

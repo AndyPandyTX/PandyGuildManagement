@@ -104,9 +104,35 @@ local function buildSecure()
     return h
 end
 
+-- Escape closes whatever is named in UISpecialFrames: the window, normally.
+-- While a profile is open it's the profile instead, so Escape goes back to
+-- the page under it and a second Escape closes the window. The swap waits a
+-- moment, never on the spot: the game is walking that list when Escape
+-- hides a frame.
+local PROFILE_NAME = "PandyGuildManagementProfile"
+local function listed(name, on)
+    local at = tIndexOf(UISpecialFrames, name)
+    if on and not at then
+        tinsert(UISpecialFrames, name)
+    elseif at and not on then
+        table.remove(UISpecialFrames, at)
+    end
+end
+local swapQueued = false
+local function escapeTarget()
+    if swapQueued then return end
+    swapQueued = true
+    C_Timer.After(0, function()
+        swapQueued = false
+        local open = UI.profile ~= nil and UI.profile:IsVisible()
+        listed(PROFILE_NAME, open)
+        listed(UI.frame:GetName(), not open)
+    end)
+end
+
 local function build()
     local content = UI.frame.content
-    local p = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    local p = CreateFrame("Frame", PROFILE_NAME, content, "BackdropTemplate")
     p:SetAllPoints()
     p:SetFrameLevel(content:GetFrameLevel() + 20)
     W.Backdrop(p, C.panel, C.panel, 1)
@@ -280,7 +306,8 @@ local function build()
     p.combatNote = W.FS(p, 11, C.text3, "RIGHT")
     p.combatNote:SetPoint("BOTTOMRIGHT", 0, 6)
 
-    p:SetScript("OnHide", function() UI:HideSecure() end)
+    p:SetScript("OnHide", function() UI:HideSecure() escapeTarget() end)
+    p:SetScript("OnShow", escapeTarget)
     UI:On("MOVED", function() if p:IsVisible() then UI:RefreshProfile() end end)
     return p
 end

@@ -207,11 +207,33 @@ PGM.membersVersion, PGM.notesVersion = 0, 0
 local STALE_ONLINE = 300
 
 -- Mark offline everyone this read doesn't list. Their last-seen stays what
--- it was: the time of the last read that had them online.
+-- it was: the time of the last read that had them online. True if anyone
+-- was.
 local function clearOnline(g, snap)
+    local any = false
     for guid, rec in pairs(g.members) do
-        if rec.online and not snap[guid] then rec.online = false end
+        if rec.online and not snap[guid] then rec.online, any = false, true end
     end
+    return any
+end
+
+-- What a page can show of a member. A read where none of it changed for
+-- anyone (most reads: the game sends one every few seconds) is announced as
+-- such, so nothing redraws for it. Last-seen isn't here: it moves with the
+-- clock on every read.
+local SHOWN = { "name", "rank", "rankIndex", "level", "class", "zone", "note", "onote", "online", "mobile", "ach",
+                "race", "score" }
+local function sameShown(old, new)
+    for _, k in ipairs(SHOWN) do
+        if old[k] ~= new[k] then return false end
+    end
+    local a, b = old.prof, new.prof
+    if a == b then return true end
+    if not (a and b) or #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i].id ~= b[i].id or a[i].rank ~= b[i].rank then return false end
+    end
+    return true
 end
 
 function PGM:ApplyRoster(snap, complete, onlineOnly)
@@ -251,10 +273,13 @@ function PGM:ApplyRoster(snap, complete, onlineOnly)
         return
     end
 
-    local fresh = {}
+    -- `dirty`: something a page shows changed. ROSTER carries it; false
+    -- means "read again, nothing new".
+    local fresh, dirty = {}, false
     for guid, new in pairs(snap) do
         local old = g.members[guid]
         enrich(new, old)
+        if not dirty and not (old and sameShown(old, new)) then dirty = true end
         if not old or old.note ~= new.note or old.onote ~= new.onote or old.rankIndex ~= new.rankIndex
             or old.rank ~= new.rank or old.name ~= new.name then
             PGM.notesVersion = PGM.notesVersion + 1
@@ -326,6 +351,7 @@ function PGM:ApplyRoster(snap, complete, onlineOnly)
             if #gone > 0 then
                 PGM.membersVersion = PGM.membersVersion + 1
                 PGM.notesVersion = PGM.notesVersion + 1
+                dirty = true
             end
             for _, guid in ipairs(gone) do
                 local old = g.members[guid]
@@ -353,7 +379,7 @@ function PGM:ApplyRoster(snap, complete, onlineOnly)
         -- A read that leaves people out says nothing about them, so nobody
         -- stays "online" on the strength of an old one: not when this read
         -- lists exactly who's online, nor when the last was long ago.
-        clearOnline(g, snap)
+        if clearOnline(g, snap) then dirty = true end
     end
     g.lastScan = now
 
@@ -363,7 +389,7 @@ function PGM:ApplyRoster(snap, complete, onlineOnly)
     end
 
     announce(fresh)
-    PGM:Fire("ROSTER")
+    PGM:Fire("ROSTER", dirty)
 end
 
 -- ============================================================

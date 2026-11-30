@@ -85,14 +85,42 @@ end
 -- A "word" is any run without spaces, punctuation or digits, so accented
 -- names (their UTF-8 bytes are none of those) survive.
 local W = "([^%s%p%d]+)"
+-- Each with where the name starts (`lead`) or ends, for names of more than
+-- one word.
 local PATTERNS = {
-    "alt%s+of%s+" .. W,
-    "alt[%s:%-/=]+" .. W,
-    "main[%s:%-/=]+" .. W,
-    W .. "'s%s+alt",
-    W .. "s%s+alt",
-    W .. "%s+alt",
+    { "alt%s+of%s+()" .. W, lead = true },
+    { "alt[%s:%-/=]+()" .. W, lead = true },
+    { "main[%s:%-/=]+()" .. W, lead = true },
+    { W .. "()'s%s+alt" },
+    { W .. "()s%s+alt" },
+    { W .. "()%s+alt" },
 }
+-- A run of words: no punctuation or digits, spaces allowed.
+local RUN = "[^%p%d]+"
+local MAX_WORDS = 3
+
+-- Names can be more than one word (every WoW Forever name is two: "alt of
+-- Maku Stormblade"). So a run of words is tried longest first, down to the
+-- single word: from its start when the name leads it, from its end when
+-- the name closes it ("Maku Stormblade's alt"), every stretch of it when
+-- there's no telling (`where` nil). Only a real member's name ever counts
+-- (see resolve), so the extra tries cost nothing in a guild without them.
+local function addRun(list, run, where)
+    local words = {}
+    for w in run:gmatch(W) do words[#words + 1] = w end
+    local n = #words
+    for len = math.min(n, MAX_WORDS), 2, -1 do
+        if where == "lead" then
+            list[#list + 1] = table.concat(words, " ", 1, len)
+        elseif where == "tail" then
+            list[#list + 1] = table.concat(words, " ", n - len + 1, n)
+        else
+            for from = 1, n - len + 1 do
+                list[#list + 1] = table.concat(words, " ", from, from + len - 1)
+            end
+        end
+    end
+end
 
 -- The main of a group with none chosen: a non-alt rank first, then the best
 -- M+ score, then the highest level, then the name. Sorts `guids` that way.
@@ -138,8 +166,19 @@ local function noteWords(text, altRanked)
     list = {}
     local lower = text:lower()
     for _, pat in ipairs(PATTERNS) do
-        local word = lower:match(pat)
-        if word then list[#list + 1] = word end
+        if pat.lead then
+            local at, word = lower:match(pat[1])
+            if word then
+                addRun(list, lower:match("^" .. RUN, at) or "", "lead")
+                list[#list + 1] = word
+            end
+        else
+            local word, stop = lower:match(pat[1])
+            if word then
+                addRun(list, lower:sub(1, stop - 1):match(RUN .. "$") or "", "tail")
+                list[#list + 1] = word
+            end
+        end
     end
     -- The slash format: Team/Alt/ilvl/Role/Main. The main's name is usually
     -- the last part, so look from the end.
@@ -152,12 +191,14 @@ local function noteWords(text, altRanked)
         end
         if altNote or altRanked then
             for i = #segs, 1, -1 do
+                for run in segs[i]:gmatch(RUN) do addRun(list, run) end
                 for word in segs[i]:gmatch(W) do list[#list + 1] = word end
             end
         end
     end
     -- On an alt rank a bare name is the main: "NattyPandy", "Jobson".
     if altRanked then
+        for run in lower:gmatch(RUN) do addRun(list, run) end
         for word in lower:gmatch(W) do list[#list + 1] = word end
     end
     if candidateCount > 5000 then wipe(candidates) candidateCount = 0 end

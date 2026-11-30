@@ -610,32 +610,6 @@ function G:ApplyWhisperText(res, role)
     return strtrim((text:gsub("%s+", " ")))
 end
 
--- Open a whisper to `name` with `text` typed in. Nothing is sent until the
--- player presses Enter. The target is set on the chat box itself, not
--- through "/w name": a Forever name can have a space, where the command
--- would cut it. Returns false if no whisper could be opened.
-function G.OpenWhisper(name, text)
-    local util = ChatFrameUtil
-    local ok = pcall(function()
-        local choose = (util and util.ChooseBoxForSend) or ChatEdit_ChooseBoxForSend
-        local activate = (util and util.ActivateChat) or ChatEdit_ActivateChat
-        local box = choose()
-        activate(box)
-        box:SetAttribute("chatType", "WHISPER")
-        box:SetAttribute("tellTarget", name)
-        if box.UpdateHeader then box:UpdateHeader() else ChatEdit_UpdateHeader(box) end
-        box:SetText(text or "")
-    end)
-    if ok then return true end
-    -- The game's own way, then the line typed after it.
-    local tell = (util and util.SendTell) or ChatFrame_SendTell
-    if not (tell and pcall(tell, name)) then return false end
-    local active = (util and util.GetActiveWindow) or ChatEdit_GetActiveWindow
-    local box = active and select(2, pcall(active))
-    if type(box) == "table" and box.Insert and (text or "") ~= "" then pcall(box.Insert, box, text) end
-    return true
-end
-
 function G:WhisperLeader(id, role)
     local res
     for _, r in ipairs(results) do
@@ -645,7 +619,7 @@ function G:WhisperLeader(id, role)
         PGM.Print("Can't tell who leads that group. Message them from the Looking for Group window instead.")
         return false
     end
-    if not G.OpenWhisper(res.leader, G:ApplyWhisperText(res, role)) then
+    if not PGM.OpenWhisper(res.leader, G:ApplyWhisperText(res, role)) then
         PGM.Print(("Couldn't open a whisper. Type /w %s to ask."):format(res.leader))
         return false
     end
@@ -700,7 +674,7 @@ function G:RowState(row)
     local a = p and G.asked[p.id]
     if a then
         if a.state == "asked" then return "pending" end
-        if a.state == "invited" then return "invited" end
+        if a.state == "invited" and not G:AskLapsed(p.id) then return "invited" end
         if a.state == "declined" then return "declined", a.declinedAt end
     end
 end

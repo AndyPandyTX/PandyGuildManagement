@@ -36,9 +36,10 @@ end
 -- SYSTEM MESSAGES
 -- ============================================================
 
--- "%s has promoted %s to %s." -> "^(%S+) has promoted (%S+) to (.+)%.$".
--- Names have no spaces; the last capture (a rank, in promote and demote)
--- may, so a rank like "Ready to Raid" doesn't swallow the member's name.
+-- "%s has promoted %s to %s." -> "^(%S.-) has promoted (%S.-) to (.+)%.$".
+-- A name can have a space (every WoW Forever name is two words), so each
+-- name is as short as fits; the last capture (a rank, in promote and
+-- demote) takes the rest, so "Ready to Raid" doesn't swallow the member.
 local function toPattern(fmt)
     if type(fmt) ~= "string" then return nil end
     local parts = {}
@@ -47,7 +48,7 @@ local function toPattern(fmt)
     end
     local out = parts[1]
     for i = 2, #parts do
-        out = out .. (i < #parts and "(%S+)" or "(.+)") .. parts[i]
+        out = out .. (i < #parts and "(%S.-)" or "(.+)") .. parts[i]
     end
     return "^" .. out .. "$"
 end

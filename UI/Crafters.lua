@@ -201,7 +201,7 @@ local function build()
 end
 
 PGM:On("CRAFTERS", function() paint() end)
-PGM:On("ROSTER", function() if panel and panel:IsVisible() then paint() end end)
+PGM:On("ROSTER", function(changed) if changed ~= false and panel and panel:IsVisible() then paint() end end)
 
 -- Blizzard's profession window loads on demand.
 if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Blizzard_Professions") then

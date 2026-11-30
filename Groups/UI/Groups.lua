@@ -426,6 +426,7 @@ local function askRow(list)
     r.decline:SetScript("OnClick", function(s) G:DeclineAsk(s:GetParent().it.key) end)
     r.done = W.FS(r, 12, C.jade, "RIGHT")
     r.done:SetPoint("RIGHT", -8, 0)
+    r.invite.tip = "Invite them. Once invited, Again sends the invite once more if it didn't reach them."
     r:SetScript("OnClick", function(s, button)
         local rec = s.it.rec
         if rec and button == "RightButton" then UI:MemberMenu(s, rec.guid)
@@ -504,7 +505,11 @@ local function askUpdate(r, it)
     r.warband:SetText(scoreCell(it.scores.warband))
 
     local open = a.state == "new"
-    r.invite:SetShown(open and not follower)
+    -- An invite through the guild that didn't land (they were grouped, it
+    -- timed out) can be sent again. A Group Finder invite is the game's.
+    local again = a.state == "invited" and not it.app
+    r.invite:SetShown((open or again) and not follower)
+    r.invite:SetLabel(again and "Again" or "Invite")
     r.decline:SetShown(open and not follower)
     r.done:SetShown(not open and not follower)
     r.done:SetText(a.state == "joined" and "Joined" or "Invited")
@@ -713,6 +718,7 @@ local function rowAction(row)
     end
     local a = G.asked[p.id]
     if not a then return "Ask to join", true end
+    if G:AskLapsed(p.id) then return "Ask again", true end
     return "Closed", false
 end
 

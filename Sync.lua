@@ -671,6 +671,33 @@ local function sendHello()
 end
 PGM.SyncNow = sendHello
 
+-- Ask for everything again, from the beginning: for a copy that looks wrong
+-- or behind (a team others see that this one doesn't). "Sync now" only asks
+-- for what's newer than the last catch-up; this forgets there was one, so
+-- the next officer to offer sends the lot. That's a lot of the guild's
+-- addon messages, so not more than once every few minutes. Returns true,
+-- or false and why not.
+local RESYNC_GAP = 300
+function PGM:SyncResync()
+    local _, s = store()
+    if not (s and enabled()) then return false, "Sharing with the guild is off." end
+    local now = GetTime()
+    if Sync.resyncAt and now - Sync.resyncAt < RESYNC_GAP then
+        return false, ("Already asked. Try again in %d min."):format(math.ceil((RESYNC_GAP - (now - Sync.resyncAt)) / 60))
+    end
+    Sync.resyncAt = now
+    s.caught = 0
+    sendHello()
+    -- An officer who caught this player up in the last few minutes won't
+    -- do it again yet (DUMP_GAP, further down), and says nothing. So if
+    -- nothing has come by then, ask once more.
+    C_Timer.After(200, function()
+        local _, later = store()
+        if later and later.caught == 0 and enabled() then sendHello() end
+    end)
+    return true
+end
+
 -- Everything newer than `since`, onto the guild channel, then "E".
 local function dump(target, since)
     local g, s = store()
@@ -1430,6 +1457,8 @@ function handlers.E(f, sender, rec)
         if theirs and s then
             s.caught = math.max(s.caught or 0, theirs)
             bump(theirs)
+            -- For Settings: when this copy last caught up, and from whom.
+            s.caughtAt, s.caughtFrom = PGM.Now(), rec and rec.short or nil
         end
         Sync.awaiting = nil
         Sync.settled = true

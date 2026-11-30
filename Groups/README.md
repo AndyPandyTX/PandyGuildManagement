@@ -128,7 +128,10 @@ posts behave:
 - **Your group:** what's still needed, and everyone asking to join, with
   role, spec, item level, M+ score and their main's name for alts.
   **Invite** and **Decline** on each. For a raid, your party becomes a raid
-  as soon as someone joins, so invites past the fifth go through.
+  as soon as someone joins, so invites past the fifth go through. An invite
+  that didn't reach them can be sent **Again**; they can also **Ask again**
+  a minute and a half after an invite they never got, and someone who joins
+  and leaves can ask again too.
 - **Guild groups:** everyone's posts, live ones first, then scheduled ones by
   start time. **Ask to join** picks your role from your spec; right-click to
   ask as another role, or to whisper the leader. Scheduled ones have **Sign

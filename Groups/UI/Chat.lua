@@ -31,8 +31,8 @@ local function age(s)
     return math.floor(s / 60) .. "m"
 end
 
-local function whisper(l) UI:Whisper({ name = l.name }) end
-local function invite(l) UI:Invite({ name = l.name }) end
+local function whisper(l) UI:Whisper({ name = l.name, short = l.short }) end
+local function invite(l) UI:Invite({ name = l.name, short = l.short }) end
 local function who(l)
     if C_FriendList and C_FriendList.SendWho then pcall(C_FriendList.SendWho, 'n-"' .. l.short .. '"') end
 end

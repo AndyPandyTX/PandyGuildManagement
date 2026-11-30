@@ -350,7 +350,12 @@ local function ruleUpdate(r, rule)
     r.check:Sync()
     local sel = rule.id == state.rule
     r.name:SetText((sel and PGM.Hex(C.accent) or "") .. (rule.name or "Rule") .. (sel and "|r" or ""))
-    r.count:SetText(rule.on and tostring(page and page.counts and page.counts[rule.id] or 0) or "off")
+    -- A kick rule with no condition would pick the whole guild, so it
+    -- picks nobody and says why.
+    local open = rule.on and state.action == "kick" and PGM.BulkRuleOpen(rule)
+    r.name:SetPoint("RIGHT", open and -92 or -50, 0)
+    r.count:SetText(open and (PGM.Hex(C.amber) .. "no condition|r")
+        or rule.on and tostring(page and page.counts and page.counts[rule.id] or 0) or "off")
 end
 
 local STATE_TEXT = {
@@ -688,7 +693,13 @@ local function refresh(p)
     p.ignored:SetText(ignoredN > 0 and (ignoredN .. " left alone") or "")
     p.clearIgnored:SetShown(ignoredN > 0 and not running)
     if #items == 0 then
+        local open = false
+        for _, r in ipairs(rules) do
+            if r.on and action == "kick" and PGM.BulkRuleOpen(r) then open = true end
+        end
         p.empty:SetText(#rules == 0 and "Make a rule on the left, and everyone it picks shows up here."
+            or open and "A kick rule needs at least one condition: time away, ranks, level, days in the guild or note text. "
+                .. "Without one it would pick everyone below your rank, so it picks nobody."
             or "Nobody matches the rules that are on.")
     else
         p.empty:SetText("")

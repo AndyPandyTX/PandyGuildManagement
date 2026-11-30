@@ -209,6 +209,41 @@ function PGM.GuildNotes(g)
     return g.guildNotes
 end
 
+-- Open a whisper to `name`, with `text` (if any) typed in. Nothing is sent
+-- until the player presses Enter. Two ways, each falling back to the other:
+-- the game's own "tell" (first on retail), and setting the target on the
+-- chat box itself (first on WoW Forever, where every name is two words and
+-- "/w Maku Stormblade" would stop at the space). False if neither worked.
+function PGM.OpenWhisper(name, text)
+    if type(name) ~= "string" or name == "" then return false end
+    text = text or ""
+    local util = ChatFrameUtil
+    local function direct()
+        return (pcall(function()
+            local choose = (util and util.ChooseBoxForSend) or ChatEdit_ChooseBoxForSend
+            local activate = (util and util.ActivateChat) or ChatEdit_ActivateChat
+            local box = choose()
+            activate(box)
+            box:SetAttribute("chatType", "WHISPER")
+            box:SetAttribute("tellTarget", name)
+            if box.UpdateHeader then box:UpdateHeader() else ChatEdit_UpdateHeader(box) end
+            box:SetText(text)
+        end))
+    end
+    local function tell()
+        local send = (util and util.SendTell) or ChatFrame_SendTell
+        if not (send and pcall(send, name)) then return false end
+        if text ~= "" then
+            local active = (util and util.GetActiveWindow) or ChatEdit_GetActiveWindow
+            local box = active and select(2, pcall(active))
+            if type(box) == "table" and box.Insert then pcall(box.Insert, box, text) end
+        end
+        return true
+    end
+    if PGM.IS_FOREVER then return direct() or tell() end
+    return tell() or direct()
+end
+
 function PGM.opt(key)
     return PandyGuildDB and PandyGuildDB.settings[key]
 end

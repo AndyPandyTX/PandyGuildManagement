@@ -160,6 +160,8 @@ it in their catch-up when they log in.
 - Race and class, status, join date, M+ score and raid progress
 - Professions, and raid teams (with role and attendance)
 - Guild and officer notes, plus a private note only you can see
+- Escape closes the profile and goes back to the page under it; a second
+  Escape closes the window
 - Their characters (main and alts), with Link, Unlink and Make main buttons (the main's name fills in from the guild as you type)
 - Their last 10 raids, as a strip of boxes
 - Their history
@@ -258,11 +260,16 @@ game lets your rank do:
 - It never lists you, the guild master, or anyone at your rank or above. It
   disarms in combat, when you leave the page and when you close the window.
   Rules aren't shared with the guild.
+- A kick rule needs at least one condition (time away, ranks, level, days in
+  the guild or note text). One with none would pick everyone below your rank,
+  so it picks nobody and says "no condition".
 
 **Settings.** Choose which changes get announced in chat (only to you, never
 to guild chat), how many guildies a raid needs to count, window scale, accent
 colour, your main, and Mains in chat. Guild sync status and the officer
-cut-off live here, as does the GRM import.
+cut-off live here, as does the GRM import. **Sync now** asks online officers
+for anything new; **Full resync** asks for everything again, for a copy that
+looks wrong or behind (once every 5 minutes at most).
 
 ![Settings](screenshots/10-settings.png)
 

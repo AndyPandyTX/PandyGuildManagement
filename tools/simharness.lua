@@ -1012,6 +1012,19 @@ local names = {}
 for _, it in ipairs(m) do names[#names + 1] = it.rec.short end
 print("  kick picks: " .. table.concat(names, ", "))
 check(table.concat(names, ",") == "Codiexalt,Trollboi", "kick rule picks only the right people")
+-- A kick rule with no condition would be the whole guild: it picks nobody.
+do
+    local open = P:BulkNewRule("kick")
+    open.awayDays, open.keepIfGroupActive, open.skipTeams = nil, nil, nil
+    local list, counts = P:BulkMatches("kick")
+    check(P.BulkRuleOpen(open) and counts[open.id] == 0 and #list == 2, "a kick rule with no condition picks nobody")
+    open.awayDays, open.skipTeams = 0, true
+    check(P.BulkRuleOpen(open) and select(2, P:BulkMatches("kick"))[open.id] == 0, "...away 0 days and skipping raid teams aren't conditions")
+    open.minLevel = 80
+    check(not P.BulkRuleOpen(open) and select(2, P:BulkMatches("kick"))[open.id] > 0, "...a level range is")
+    check(not P.BulkRuleOpen(kr), "the usual away rule is fine")
+    P:BulkDeleteRule("kick", open.id)
+end
 
 -- A big run: twenty more long-gone members.
 for i = 1, 20 do
@@ -1252,6 +1265,28 @@ do
         local m = g.members[guid]
         if m then m.rankIndex, m.rank, m.online = rec.rankIndex, rec.rank, rec.online end
     end
+
+    -- A read that changes nothing says so, and nothing redraws for it.
+    local heard = {}
+    P:On("ROSTER", function(changed) heard[#heard + 1] = changed end)
+    P:ApplyRoster(copy(), true)
+    P:ApplyRoster(copy(), true)
+    check(heard[#heard] == false, "a read with nothing new is announced as that")
+    snap = copy()
+    snap[gid(13)].zone = "Somewhere Else"
+    P:ApplyRoster(snap, true)
+    check(heard[#heard] == true, "someone changing zone is a change")
+    snap = copy()
+    snap[gid(13)].lastOnline = (snap[gid(13)].lastOnline or 0) + 30
+    P:ApplyRoster(snap, true)
+    check(heard[#heard] == false, "last-seen moving with the clock isn't")
+    snap = copy()
+    snap[gid(13)].note = "new note"
+    P:ApplyRoster(snap, true)
+    check(heard[#heard] == true, "a note edited is")
+    snap = copy()
+    snap[gid(13)].note = orig[gid(13)].note
+    P:ApplyRoster(snap, true)
 end
 
 print("-- raid nights: no duplicates, no wrong merges, deletes stick")
@@ -1358,6 +1393,21 @@ do
         if t then A.PGM:DeleteTeam(type(t) == "table" and t.id or t) end
     end
     run(10)
+
+    -- A copy that lost something: Sync now asks only for what's new, Full
+    -- resync for everything.
+    local lost = table.remove(X.g.teams, 1)
+    X.PGM.SyncNow()
+    run(60)
+    check(lost and teamNamed(X, lost.name) == nil, "Sync now doesn't bring back what a copy lost")
+    -- Straight after that Sync now, the officer who answered it may not
+    -- answer again yet; the resync asks once more by itself.
+    check(X.PGM:SyncResync() == true, "Full resync asks for everything")
+    local again, why = X.PGM:SyncResync()
+    check(again == false and why ~= nil, "...but not twice in a row")
+    run(400)
+    check(teamNamed(X, lost.name) ~= nil, "...and it comes back, even right after another catch-up")
+    check(X.g.sync.caughtAt ~= nil and X.g.sync.caughtFrom ~= nil, "...and the copy knows when it caught up, and from whom")
 
     -- Wild activity numbers are kept within what's possible.
     local hour = math.floor((BASE + T) / 3600) - 3
@@ -1487,6 +1537,54 @@ do
         check(late and #late == 1, "an answer without the event is still read")
     end
     TRADE, RECIPE_ANSWER = nil, nil
+end
+
+print("-- names of two words")
+do
+    -- Every WoW Forever name is two words.
+    local P, g = A.PGM, A.g
+    local function add(n, short, note, rank, rankIndex)
+        local guid = gid(n)
+        g.members[guid] = { guid = guid, name = short .. "-" .. REALM, short = short, realm = REALM, rank = rank or "Member",
+            rankIndex = rankIndex or 5, level = 60, class = "MAGE", note = note or "", onote = "", online = false }
+        return guid
+    end
+    local main = add(301, "Maku Stormblade")
+    local alts = {
+        add(302, "Wig Splitta", "alt of Maku Stormblade"),
+        add(303, "Veneri Nox", "Maku Stormblade's alt"),
+        add(304, "God Korbius", "healer / alt / Maku Stormblade"),
+        add(305, "Uriel Noctis", "Maku Stormblade", "Alt", 6),
+        add(306, "Sir Dialuplover", "main: Maku Stormblade - tank"),
+        add(307, "Risk Breaker", "Maku Stormblade alt"),
+    }
+    local half = add(308, "Aether Touchner", "alt of Maku")
+    P:RebuildAlts()
+    for _, guid in ipairs(alts) do
+        check(P:KnownMain(guid) == main, "a two-word main is found in \"" .. g.members[guid].note .. "\"")
+    end
+    check(P:KnownMain(half) == nil, "half a name isn't a name")
+
+    A.fire("CHAT_MSG_SYSTEM", "Maku Stormblade has promoted Wig Splitta to Ready to Raid.")
+    local e = P:AddLog(g, "promote", g.members[alts[1]], { from = "Member", to = "Ready to Raid" })
+    check(e.by == "Maku Stormblade", "a promotion between two-word names is credited (" .. tostring(e.by) .. ")")
+    A.fire("CHAT_MSG_SYSTEM", "Veneri Nox has been kicked out of the guild by Maku Stormblade.")
+    local e2 = P:AddLog(g, "leave", { guid = alts[2], short = "Veneri Nox", class = "MAGE" })
+    check(e2.removed and e2.by == "Maku Stormblade", "...and so is a kick")
+    A.fire("CHAT_MSG_SYSTEM", "Risk Breaker has left the guild.")
+    local e3 = P:AddLog(g, "leave", { guid = alts[6], short = "Risk Breaker", class = "MAGE" })
+    check(e3.credited and not e3.removed, "...and a leave")
+
+    local pt = P:CreateTeam("Two Words")
+    local plan = P:PlanTeamPaste(pt.id, "Maku Stormblade Tank\nWig Splitta, Healer\nGodKorbius\tDPS\nNobody Here Tank")
+    local got = {}
+    for _, a in ipairs(plan.add) do got[a.guid] = a.role end
+    check(#plan.add == 3 and got[main] == "TANK" and got[alts[1]] == "HEALER" and got[alts[3]] == "DPS",
+        "a pasted list finds two-word names, spaced, comma'd or run together")
+    check(#plan.unknown == 1, "...and still lists a stranger")
+    P:DeleteTeam(pt.id)
+    for n = 301, 308 do g.members[gid(n)] = nil end
+    P:RebuildAlts()
 end
 
 print("-- pasting a list into a team")

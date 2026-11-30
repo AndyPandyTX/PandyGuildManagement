@@ -239,6 +239,16 @@ function G:Ask(id, role, note)
     G:Fire("POSTS")
 end
 
+-- An invite I was told about but never took: the game's invite lasts a
+-- minute, so past a minute and a half without being in a group it didn't
+-- land (declined, timed out, I was grouped), and I can ask again.
+local INVITE_LASTS = 90
+function G:AskLapsed(id)
+    local a = G.asked[id]
+    return (a and a.state == "invited" and GetTime() - (a.invitedAt or a.at or 0) > INVITE_LASTS
+        and not G.InGroup()) or false
+end
+
 function G:Withdraw(id)
     local p = G.posts[id]
     G.asked[id] = nil
@@ -534,7 +544,9 @@ function G.handlers.A(f, sender, rec)
         for _ in pairs(p.asks) do n = n + 1 end
         if n >= MAX_ASKS then return end
     end
-    if a and (a.state == "invited" or a.state == "joined") then return end
+    -- In my group already: nothing to ask. Invited and asking again means
+    -- the invite didn't land, so the ask comes back to be answered.
+    if a and a.state == "joined" then return end
     p.asks[key] = {
         name = sender, guid = rec.guid, role = validRole(f[5]) or "D",
         ilvl = tonumber(f[6]) or 0, spec = tonumber(f[7]) or 0, note = G.Clean(f[8], 60),
@@ -565,7 +577,7 @@ function G.handlers.Y(f, sender, rec)
     local p = G.posts[id]
     local title = p and G.PostTitle(p) or "the group"
     if f[5] == "i" then
-        a.state = "invited"
+        a.state, a.invitedAt = "invited", GetTime()
         PGM.Print(("%s invited you to %s."):format(PGM.ColorName(rec), title))
     elseif f[5] == "d" then
         a.state, a.declinedAt = "declined", GetTime()
@@ -621,6 +633,9 @@ local function recount()
     for key, role in pairs(p.counted) do
         if not here[key] then
             p.counted[key] = nil
+            -- Their ask goes with them: left as "Joined" it couldn't be
+            -- answered again, and they couldn't ask again.
+            p.asks[key] = nil
             if validRole(role) then p.need[role] = (p.need[role] or 0) + 1 end
             changed = true
         end

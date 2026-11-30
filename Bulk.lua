@@ -111,6 +111,14 @@ function PGM:BulkRules(action)
     return b and b.rules[action] or {}
 end
 
+-- A rule with nothing that narrows who it picks. Leaving raid team members
+-- and active players alone doesn't count: those only take people out. As a
+-- kick rule it would remove everyone below your rank, so it picks nobody.
+function PGM.BulkRuleOpen(r)
+    return not ((r.ranks and next(r.ranks)) or (r.awayDays or 0) > 0 or (r.seenDays or 0) > 0
+        or (r.minLevel or 0) > 1 or r.maxLevel or (r.joinedDays or 0) > 0 or (r.note and r.note ~= "")) and true or false
+end
+
 function PGM:BulkNewRule(action)
     local _, b = store()
     if not b or not (PGM.CanEdit and PGM:CanEdit()) then return nil end
@@ -192,6 +200,7 @@ end
 -- `anyRank` leaves the rule's rank filter out: a promote or demote under
 -- way has moved them off the rank it picked them at.
 local function matches(r, action, guid, rec, myRank, ctx, anyRank)
+    if action == "kick" and PGM.BulkRuleOpen(r) then return false end
     if not anyRank and r.ranks and next(r.ranks) and not r.ranks[rec.rankIndex] then return false end
     local away = daysAway(rec)
     -- An unknown last-online never counts as away: better to skip someone.

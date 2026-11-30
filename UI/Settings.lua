@@ -195,13 +195,22 @@ local function build(p)
         function() return PGM.opt("syncEnabled") ~= false end,
         function(v) PGM.setOpt("syncEnabled", v and true or false) end)
     share:SetPoint("TOPLEFT", X + 4, -94)
-    share:SetWidth(200)
-    local now = W.Button(p, "Sync now", 90, 22)
-    now:SetPoint("TOPLEFT", X + 210, -94)
+    share:SetWidth(146)
+    local now = W.Button(p, "Sync now", 72, 22)
+    now:SetPoint("TOPLEFT", X + 152, -94)
     now.tip = "Ask officers who are online for anything you're missing."
     now:SetScript("OnClick", function()
         PGM.SyncNow()
         PGM.Print("Asked online officers for anything new.")
+    end)
+    local full = W.Button(p, "Full resync", 84, 22)
+    full:SetPoint("LEFT", now, "RIGHT", 4, 0)
+    full.tip = "Ask for everything again, from the start: for when your copy looks wrong or behind, such as a team "
+        .. "others see that you don't. It takes a lot of the guild's addon messages, so once every 5 minutes at most."
+    full:SetScript("OnClick", function()
+        local ok, why = PGM:SyncResync()
+        PGM.Print(ok and "Asked online officers for everything again. It can take a few minutes to arrive."
+            or ("Full resync: " .. (why or "not now.")))
     end)
 
     -- The guild master decides which ranks are officers.
@@ -310,6 +319,13 @@ local function refresh(p)
             or "No officers with the addon heard from yet.")
         if S.lastApplied then
             lines[#lines + 1] = "Last shared change: " .. PGM.AgoText(S.lastApplied) .. "."
+        end
+        local sy = g and g.sync
+        if S.awaiting then
+            lines[#lines + 1] = "Catching up now..."
+        elseif sy and sy.caughtAt then
+            lines[#lines + 1] = "Caught up " .. PGM.AgoText(sy.caughtAt)
+                .. (sy.caughtFrom and (", from " .. sy.caughtFrom) or "") .. "."
         end
         local waiting = PGM:SyncQueued()
         if waiting > 0 then

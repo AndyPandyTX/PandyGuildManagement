@@ -588,6 +588,8 @@ end
 -- The guild member a cell names, if any. A bare name shared by characters
 -- on two realms is settled by a realm in another column.
 local function memberIn(cell, row, g, full, short)
+    -- Spaces don't count, in the cell or in the name it's looked up by:
+    -- "Maku Stormblade" and "MakuStormblade" are the same member.
     local c = (strtrim(cell or ""):gsub("%s+", ""))
     if c == "" then return nil end
     local n, r = c:match("^([^%-]+)%-(.+)$")
@@ -617,7 +619,7 @@ function PGM:PlanTeamPaste(id, text)
     local full, short = {}, {}
     for guid, rec in pairs(g.members) do
         if rec.short then
-            local s = rec.short:lower()
+            local s = (rec.short:lower():gsub("%s+", ""))
             short[s] = short[s] or {}
             table.insert(short[s], guid)
             full[s .. "-" .. realmKey(rec.realm or (rec.name or ""):match("%-(.+)$"))] = guid
@@ -625,10 +627,18 @@ function PGM:PlanTeamPaste(id, text)
     end
     local seen = {}
     for _, row in ipairs(PGM:ParseTeamPaste(text)) do
-        local guid, at
+        local guid, at, at2
         for i, cell in ipairs(row) do
             guid = memberIn(cell, row, g, full, short)
             if guid then at = i break end
+        end
+        -- A line with no commas or tabs was cut at its spaces, which cuts
+        -- a two-word name in half: try each cell with the one after it.
+        if not guid then
+            for i = 1, #row - 1 do
+                guid = memberIn(row[i] .. row[i + 1], row, g, full, short)
+                if guid then at, at2 = i, i + 1 break end
+            end
         end
         if not guid then
             local first = strtrim(row[1] or "")
@@ -641,7 +651,7 @@ function PGM:PlanTeamPaste(id, text)
             seen[guid] = true
             local role, status
             for i, cell in ipairs(row) do
-                if i ~= at then
+                if i ~= at and i ~= at2 then
                     for word in cell:lower():gmatch("%a+") do
                         role = role or PASTE_ROLES[word]
                         status = status or PASTE_STATUS[word]

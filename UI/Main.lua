@@ -578,6 +578,7 @@ function UI:Refresh()
     local tab = self.tabs[self.current]
     if tab and tab.panel and tab.refresh then tab.refresh(tab.panel) end
     if self.profile and self.profile:IsVisible() and self.RefreshProfile then self:RefreshProfile() end
+    self.refreshedAt = GetTime()
 end
 
 -- Roster scans can arrive every few seconds; repaint at most twice a second.
@@ -592,7 +593,20 @@ local function queueRefresh()
 end
 -- For modules: repaint soon, after their own data changes.
 function UI:QueueRefresh() queueRefresh() end
-PGM:On("ROSTER", queueRefresh)
+-- A roster read that changed nothing (ROSTER with false: most of them)
+-- only moves "Roster read just now". The page is still redrawn once a
+-- minute, for what counts time on it ("5m ago").
+local QUIET_REDRAW = 60
+PGM:On("ROSTER", function(changed)
+    if changed == false and GetTime() - (UI.refreshedAt or 0) < QUIET_REDRAW then
+        local f, g = UI.frame, PGM.GuildDB()
+        if f and f:IsShown() and g and g.lastScan then
+            f.statusBottom:SetText("Roster read " .. PGM.AgoText(g.lastScan))
+        end
+        return
+    end
+    queueRefresh()
+end)
 PGM:On("RAIDS", queueRefresh)
 PGM:On("TEAMS", queueRefresh)
 PGM:On("SYNC", queueRefresh)

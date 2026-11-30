@@ -583,12 +583,12 @@ if FOREVER then
     C.G.setOpt("applyWhisper", "  ")
     check(C.G:ApplyWhisperText(r[201], "D") == "Hi! 60 " .. tostring((C.env.UnitClass("player"))) .. " DPS here for Stratholme. Invite please!",
         "cleared, it's the usual message again")
-    check(C.G.OpenWhisper("Maku Stormblade", "hi") and W[#W].to == "Maku Stormblade" and W[#W].text == "hi",
+    check(C.PGM.OpenWhisper("Maku Stormblade", "hi") and W[#W].to == "Maku Stormblade" and W[#W].text == "hi",
         "a name with a space is whispered whole")
     -- Without those chat functions, the game's own whisper opens, and the line goes in after.
     local keep = C.env.ChatEdit_ChooseBoxForSend
     C.env.ChatEdit_ChooseBoxForSend = nil
-    check(C.G.OpenWhisper("Stranger-Other", "hello") and W[#W].to == "Stranger-Other" and W[#W].text == "hello",
+    check(C.PGM.OpenWhisper("Stranger-Other", "hello") and W[#W].to == "Stranger-Other" and W[#W].text == "hello",
         "...and there's a second way to open one")
     C.env.ChatEdit_ChooseBoxForSend = keep
     C.G.whispered = {}
@@ -711,6 +711,20 @@ A.G:InviteAsk(asks[1].key)
 run(10)
 check(A.st.invites[1] == "Funkyshade-" .. REALM, "the invite is sent")
 check(B.G.asked[seen.id] and B.G.asked[seen.id].state == "invited", "the asker is told")
+-- An invite that didn't land can be sent again, from either side.
+check(not B.G:AskLapsed(seen.id) and B.G:RowState({ post = seen }) == "invited", "a fresh invite waits to be taken")
+run(100)
+check(B.G:AskLapsed(seen.id) and B.G:RowState({ post = seen }) == nil, "a minute and a half on, not in a group, the asker can ask again")
+A.G:InviteAsk(asks[1].key)
+run(5)
+check(#A.st.invites == 2 and not B.G:AskLapsed(seen.id), "the leader can send the invite again")
+run(100)
+B.G:Ask(seen.id, "H", "")
+run(10)
+local again = A.G:Asks()
+check(#again == 1 and again[1].ask.state == "new", "asking again brings the ask back to be answered")
+A.G:InviteAsk(again[1].key)
+run(10)
 
 print("-- the group fills")
 A.st.group = { { name = "Funkyshade-" .. REALM } }
@@ -750,6 +764,14 @@ do
     local before = #A.st.invites
     A.G:InviteAsk(ask.key)
     check(A.st.raid == true and #A.st.invites == before + 1, "an invite converts first, then invites")
+    A.st.group = { { name = "Funkyshade-" .. REALM }, { name = "Codiex-" .. REALM } }
+    A.fire("GROUP_ROSTER_UPDATE")
+    run(3)
+    check(A.G:Asks()[1] and A.G:Asks()[1].ask.state == "joined", "someone invited who joins shows as joined")
+    A.st.group = { { name = "Funkyshade-" .. REALM } }
+    A.fire("GROUP_ROSTER_UPDATE")
+    run(3)
+    check(#A.G:Asks() == 0, "...and when they leave their ask goes too, so they can ask again")
     A.G:CloseMine("c")
     A.st.group, A.st.raid = {}, false
     A.fire("GROUP_ROSTER_UPDATE")
