@@ -17,8 +17,8 @@ local GU = G.UI
 local LEFT_W = 330
 local state = { editing = false }
 
-local WHAT_HINT = { M = "Dungeon", R = "Raid", D = "Delve", O = "What you're doing" }
-local LEVEL_HINT = { M = "Key", R = "N/H/M", D = "Tier", O = "" }
+local WHAT_HINT = { M = "Dungeon", R = "Raid", D = "Delve", Q = "Quest, such as Elites in STV", O = "What you're doing" }
+local LEVEL_HINT = { M = "Key", R = "N/H/M", D = "Tier", Q = "", O = "" }
 if PGM.IS_FOREVER then LEVEL_HINT.M, LEVEL_HINT.R = "", "" end
 
 -- ============================================================
@@ -27,22 +27,35 @@ if PGM.IS_FOREVER then LEVEL_HINT.M, LEVEL_HINT.R = "", "" end
 
 local form = {}
 
+-- The raid size chips light the one matching Size.
+local function markSize()
+    local n = tonumber(form.size:GetText())
+    for size, chip in pairs(form.sizeChips) do chip:SetActive(size == n) end
+end
+
 local function setKind(kind)
     form.kind = kind
     for k, chip in pairs(form.kindChips) do chip:SetActive(k == kind) end
     form.what.hint:SetText(WHAT_HINT[kind])
     form.level.hint:SetText(LEVEL_HINT[kind])
+    for _, chip in pairs(form.sizeChips) do chip:SetShown(kind == "R") end
+end
+
+-- A size and the roles it starts from, minus my own.
+local function setSize(kind, size)
+    form.size:SetText(size)
+    local mine = G.SpecRole()
+    for _, r in ipairs(G.ROLES) do
+        local n = G.KindNeed(kind, size)[r] - (r == mine and 1 or 0)
+        form.need[r]:Set(n)
+    end
+    markSize()
 end
 
 -- Fresh defaults for a kind: its size, and its roles minus my own.
 local function defaults(kind)
     setKind(kind)
-    form.size:SetText(G.KIND_SIZE[kind])
-    local mine = G.SpecRole()
-    for _, r in ipairs(G.ROLES) do
-        local n = G.KindNeed(kind, G.KIND_SIZE[kind])[r] - (r == mine and 1 or 0)
-        form.need[r]:Set(n)
-    end
+    setSize(kind, G.FormSize(kind))
     if kind == "M" then
         local map, level = G.ReadMyKey()
         form.what:SetText(map and G.DungeonName(map) or "")
@@ -63,6 +76,7 @@ function G.UI.FillForm(p)
     form.what:SetText(p.what or "")
     form.level:SetText(p.level or "")
     form.size:SetText(p.size or G.KIND_SIZE[form.kind])
+    markSize()
     if p.need then
         for _, r in ipairs(G.ROLES) do form.need[r]:Set(p.need[r]) end
     end
@@ -146,6 +160,19 @@ local function buildForm(card)
     form.size:SetPoint("TOPLEFT", x + 84, -136)
     form.size:SetNumeric(true)
     form.size:SetMaxLetters(2)
+    form.size.onChange = markSize
+
+    -- Forever's raids: 10, 20 or 40, with the roles to match.
+    form.sizeChips = {}
+    local prevSize
+    for _, size in ipairs(G.RAID_SIZES or {}) do
+        local chip = W.Chip(card, tostring(size), function() setSize(form.kind, size) end)
+        if prevSize then chip:SetPoint("LEFT", prevSize, "RIGHT", 4, 0)
+        else chip:SetPoint("LEFT", form.size, "RIGHT", 8, 0) end
+        chip.tip = ("A %d-player raid: sets Size and the roles it needs."):format(size)
+        form.sizeChips[size] = chip
+        prevSize = chip
+    end
 
     label(card, "Still need", x, -168)
     form.need = {}
@@ -678,7 +705,7 @@ local function rowAction(row)
     if state == "declined" then return "Declined", false end
     if row.full then return "Full", false end
     if row.noRoom then return "No room", false end
-    if res then return "Apply", true end
+    if res then return (res.leader and G.whispered[res.leader]) and "Whispered" or "Apply", true end
     if (p.start or 0) > 0 then
         local s = p.signups and p.signups[PGM:MyGuid() or ""]
         if s and s.state == "i" then return "Signed up", true end
@@ -1235,6 +1262,28 @@ local function buildPanel(v)
     if PGM.IS_FOREVER then   -- no ratings there
         ratingLabel:Hide()
         board.rating:Hide()
+        -- ...and no applications: Apply whispers the leader. What it says
+        -- goes where the rating was.
+        local says = W.FS(panel, 11, C.text2)
+        says:SetPoint("TOPLEFT", x, -110)
+        says:SetText("Whisper")
+        board.whisper = W.EditBox(panel, 10, 20, G.APPLY_WHISPER)
+        board.whisper:SetPoint("TOPLEFT", x + 52, -106)
+        board.whisper:SetPoint("RIGHT", -8, 0)
+        board.whisper:SetMaxLetters(200)
+        board.whisper.hint:SetPoint("RIGHT", -6, 0)
+        board.whisper.hint:SetJustifyH("LEFT")
+        board.whisper.hint:SetWordWrap(false)
+        board.whisper.onChange = function(s) G.setOpt("applyWhisper", s:GetText()) end
+        board.whisper:SetScript("OnEnter", function(s)
+            GameTooltip:SetOwner(s, "ANCHOR_BOTTOM")
+            GameTooltip:SetText("What Apply whispers to a group's leader", 1, 1, 1, 1, true)
+            GameTooltip:AddLine("Apply opens the whisper with this typed in; Enter sends it. {role}, {class}, {level} and {what} are filled in. Clear the line to go back to the usual message.",
+                nil, nil, nil, true)
+            GameTooltip:AddLine("Right now it would say:\n" .. G:ApplyWhisperText(nil), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        board.whisper:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     -- Blizzard's own search box sits here while Browse is open (see
     -- borrowSearchBox): the server searches titles with what's typed in it.
@@ -1364,6 +1413,7 @@ local function refreshBoard()
     for r, chip in pairs(board.roleChips) do chip:SetActive(G.MyRoles()[r] == true) end
     board.sort:SetValue(f.sort)
     if not board.rating:HasFocus() then board.rating:SetText((f.minRating or 0) > 0 and f.minRating or "") end
+    if board.whisper and not board.whisper:HasFocus() then board.whisper:SetText(G.opt("applyWhisper") or "") end
     local styles = { { false, "Any" } }
     for _, s in ipairs(G:BoardPlaystyles()) do styles[#styles + 1] = { s, s } end
     board.playstyle:SetChoices(styles)

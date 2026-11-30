@@ -17,7 +17,8 @@ StaticPopupDialogs.PANDYGUILD_DELETE_NOTE = {
     OnAccept = function(_, id)
         PGM:DeleteNote(id)
         if state.picked == id then state.picked = nil end
-        state.editing = nil
+        -- Another note being written meanwhile is left as it is.
+        if state.editing == id then state.editing = nil end
         UI:Refresh()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

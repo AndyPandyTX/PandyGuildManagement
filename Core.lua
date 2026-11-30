@@ -193,6 +193,22 @@ function PGM.GuildDB(create)
     return g
 end
 
+-- The guild's shared notes (Notes.lua), by id. They have their own table:
+-- g.notes holds each member's private note, a string by GUID.
+function PGM.GuildNotes(g)
+    if not g.guildNotes then
+        g.guildNotes = {}
+        -- A test build kept them in g.notes; move those over.
+        for id, e in pairs(g.notes or {}) do
+            if type(e) == "table" then
+                g.guildNotes[id] = e
+                g.notes[id] = nil
+            end
+        end
+    end
+    return g.guildNotes
+end
+
 function PGM.opt(key)
     return PandyGuildDB and PandyGuildDB.settings[key]
 end

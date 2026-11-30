@@ -153,6 +153,11 @@ UI:On("MOVED", function()
 end)
 -- The button gets its next batch at once; the page repaints at most every
 -- quarter second however many presses, confirmations and roster reads land.
+-- ...and again whenever the roster is read, so a press never runs commands
+-- written for ranks someone else has changed since.
+PGM:On("ROSTER", function()
+    if armed then UI:BulkLoad() end
+end)
 local repaintQueued = false
 PGM:On("BULK", function()
     if armed then UI:BulkLoad() end
@@ -351,6 +356,7 @@ end
 local STATE_TEXT = {
     pending = { "sent...", C.gold }, done = { "done", C.jade },
     failed = { "failed", C.red }, gone = { "left", C.text3 },
+    skipped = { "no longer matches", C.text3 },
 }
 
 local function queueRow(list)
@@ -423,12 +429,15 @@ local function queueUpdate(r, it)
     for _, fs in ipairs({ r.name, r.rank, r.seen, r.right }) do fs:SetAlpha(alpha) end
 end
 
--- Start was confirmed for this action and this many people. If either
--- changed while the popup was open, don't run something else under it.
-local function includedCount(action)
-    local n = 0
-    for _, it in ipairs(PGM:BulkMatches(action)) do if not it.ignored then n = n + 1 end end
-    return n
+-- Start was confirmed for this action and these people. If either changed
+-- while the popup was open, don't run something else under it.
+local function included(action)
+    local who = {}
+    for _, it in ipairs(PGM:BulkMatches(action)) do
+        if not it.ignored then who[#who + 1] = it.guid .. ">" .. tostring(it.toRank) end
+    end
+    table.sort(who)
+    return #who, table.concat(who, " ")
 end
 
 function UI:BulkConfirmed(data)
@@ -436,7 +445,8 @@ function UI:BulkConfirmed(data)
         PGM.Print("Bulk Actions: the action changed, so nothing started. Press Start again.")
         return
     end
-    if includedCount(state.action) ~= data.count then
+    local n, who = included(state.action)
+    if n ~= data.count or who ~= data.who then
         PGM.Print("Bulk Actions: the list changed, so nothing started. Check it and press Start again.")
         return
     end
@@ -549,14 +559,14 @@ local function build(p)
             UI:BulkArm(false)
             return
         end
-        local n = includedCount(state.action)
+        local n, picked = included(state.action)
         if n == 0 then return end
         local who = n == 1 and "member" or "members"
         local what = state.action == "kick" and ("Remove %d %s from the guild?"):format(n, who)
             or ("%s %d %s?"):format(LABEL[state.action], n, who)
         StaticPopup_Show("PANDYGUILD_BULK_START", what
             .. "\n\nNothing happens until you press the button or " .. hotkey()
-            .. ". Each press does the next few.", nil, { action = state.action, count = n })
+            .. ". Each press does the next few.", nil, { action = state.action, count = n, who = picked })
     end)
     p.stop = W.Button(p, "Stop", 80, 30, C.red)
     p.stop:SetPoint("LEFT", p.spot, "RIGHT", 8, 0)
@@ -692,6 +702,7 @@ local function refresh(p)
         parts[#parts + 1] = ("%d to go"):format(prog.waiting)
         if prog.failed > 0 then parts[#parts + 1] = PGM.Hex(C.red) .. prog.failed .. " failed|r" end
         if prog.gone > 0 then parts[#parts + 1] = prog.gone .. " left on their own" end
+        if prog.skipped > 0 then parts[#parts + 1] = prog.skipped .. (prog.skipped == 1 and " no longer matches" or " no longer match") end
         local finished = prog.waiting == 0 and prog.pending == 0
         p.status:SetText((finished and "Finished: " or "") .. table.concat(parts, "  ·  "))
         p.stop:SetLabel(finished and "Close" or "Stop")

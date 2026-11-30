@@ -159,7 +159,7 @@ local function newClient(guid, name, class, specRole)
     -- Everything about this player's game the tests poke at.
     local st = {
         group = {}, leader = true, blocked = false, key = { map = 0, level = 0 }, class = class, specRole = specRole,
-        invites = {}, chat = {}, opened = {}, finder = {}, tip = {},
+        invites = {}, chat = {}, opened = {}, finder = {}, tip = {}, whispers = {},
         lfg = { listed = false, activity = 1, apps = {}, invited = {}, declined = {}, results = {}, order = {},
                 counts = {}, players = {}, appStatus = {}, applied = {}, searches = {} },
     }
@@ -216,7 +216,7 @@ local function newClient(guid, name, class, specRole)
     env.GetTime = function() return T end
     env.InCombatLockdown = function() return false end
     env.IsInInstance = function() if st.blocked then return true, "party" end return false, "none" end
-    env.IsInRaid = function() return false end
+    env.IsInRaid = function() return st.raid or false end
     env.GetInstanceInfo = function() return "Town", "none", 0, "" end
     env.GetNumGuildMembers = function() return 0 end
     env.GetMaxLevelForLatestExpansion = function() return 90 end
@@ -257,7 +257,21 @@ local function newClient(guid, name, class, specRole)
         local m = member(unit)
         return m and m.assigned or "NONE"
     end
-    env.C_PartyInfo = { InviteUnit = function(n) st.invites[#st.invites + 1] = n end }
+    env.C_PartyInfo = {
+        InviteUnit = function(n) st.invites[#st.invites + 1] = n end,
+        -- Like the game: nothing to convert while alone.
+        ConvertToRaid = function() if #st.group > 0 then st.raid = true end end,
+    }
+    -- The chat box a whisper opens in: st.whispers = { { to, text } }.
+    local chatBox = { attr = {} }
+    function chatBox:SetAttribute(k, v) self.attr[k] = v end
+    function chatBox:SetText(t) st.whispers[#st.whispers + 1] = { to = self.attr.tellTarget, text = t } end
+    function chatBox:Insert(t) st.whispers[#st.whispers].text = t end
+    env.ChatEdit_ChooseBoxForSend = function() return chatBox end
+    env.ChatEdit_ActivateChat = function() end
+    env.ChatEdit_UpdateHeader = function() end
+    env.ChatEdit_GetActiveWindow = function() return chatBox end
+    env.ChatFrame_SendTell = function(n) st.whispers[#st.whispers + 1] = { to = n, text = "" } end
     env.GetSpecialization = function() return 1 end
     env.GetSpecializationRole = function() return st.specRole end
     env.GetSpecializationInfo = function() return 105 end
@@ -476,7 +490,12 @@ if FOREVER then
     print("-- WoW Forever")
     local G = A.G
     check(A.PGM.IS_FOREVER, "detects WoW Forever")
-    check(table.concat(G.KINDS, "") == "MRO" and G.KIND_LABEL.M == "Dungeon", "dungeons, raids and other; no delves")
+    check(table.concat(G.KINDS, "") == "MRQO" and G.KIND_LABEL.M == "Dungeon", "dungeons, raids, quests and other; no delves")
+    check(G.FormSize("R") == 10 and table.concat(G.RAID_SIZES, "/") == "10/20/40", "a raid post starts at 10; 10, 20 or 40 to pick")
+    check(G.KIND_SIZE.R == 40 and G.FormSize("M") == 5, "a listing that gives no size is still a raid of up to 40")
+    local n10, n20 = G.KindNeed("R", 10), G.KindNeed("R", 20)
+    check(n10.T .. "/" .. n10.H .. "/" .. n10.D == "1/2/7" and n20.T .. "/" .. n20.H .. "/" .. n20.D == "2/4/14",
+        "a 10 wants 1 tank and 2 healers, a 20 twice that")
     local n40 = G.KindNeed("R", 40)
     check(n40.T .. "/" .. n40.H .. "/" .. n40.D == "4/8/28", "a 40-player raid wants 4 tanks and 8 healers")
     check(#B.G:KeyList() == 0, "no keystones go out")
@@ -494,6 +513,29 @@ if FOREVER then
     run(10)
     check(said(A, "asks to join") and not said(A, "No M+ score"), "the ask comes in without a score")
     A.G:CloseMine("c")
+    run(10)
+
+    print("-- a quest group")
+    local q = A.G:Post({ kind = "Q", what = "Elites in STV", level = "", size = 3, need = { T = 0, H = 0, D = 2 } })
+    run(10)
+    local qs = firstPost(B, "Q")
+    check(q and qs and B.G.PostTitle(qs) == "Elites in STV" and qs.size == 3, "a quest group goes out as a quest")
+    check(B.G.PostTitle({ kind = "Q", what = "" }) == "Quest", "...called Quest when it says nothing else")
+    check(board(B, "O"):find("Elites in STV", 1, true) and not board(B, "M"):find("Elites", 1, true),
+        "...and shows under Custom, not dungeons")
+    check(B.G.opt("pingKinds").Q == true and B.G.opt("lookingKinds").Q == false, "pings for quests by default")
+    A.G:CloseMine("c")
+    run(10)
+
+    print("-- a raid post makes the party a raid")
+    A.G:Post({ kind = "R", what = "Molten Core", level = "", size = 20, need = { T = 2, H = 4, D = 13 } })
+    run(5)
+    A.st.group = { { name = "Funkyshade-" .. REALM } }
+    A.fire("GROUP_ROSTER_UPDATE")
+    check(A.st.raid == true, "the first to join turns the party into a raid")
+    A.G:CloseMine("c")
+    A.st.group, A.st.raid = {}, false
+    A.fire("GROUP_ROSTER_UPDATE")
     run(10)
 
     print("-- an Onyxia listing")
@@ -524,6 +566,32 @@ if FOREVER then
     check(r[202] and r[202].kind == "R" and r[202].level == "" and r[202].need.T == 2 and r[202].need.H == 5, "a raid's needs follow its size")
     check(board(C, "M"):find("Stratholme", 1, true), "dungeons show on the board")
     check(not r[201].lust, "no Bloodlust in Classic")
+
+    print("-- Apply whispers the leader")
+    local W = C.st.whispers
+    C.G:ApplyFinder(201)
+    check(#L.applied == 0, "no application is sent: there are none here")
+    check(#W == 1 and W[1].to == "Stranger-Other", "Apply opens a whisper to the group's leader")
+    print("  it says: " .. tostring(W[1] and W[1].text))
+    check(W[1] and W[1].text:match("^Hi! 60 %S+ %a+ here for Stratholme%. Invite please!$"), "...with my level, class, role and their dungeon typed in")
+    check(C.G.whispered["Stranger-Other"] == true, "...and the row remembers it")
+    C.G:ApplyFinder(201, "T")
+    check(W[2] and W[2].text:find(" Tank here for ", 1, true), "Apply as Tank says Tank")
+    C.G.setOpt("applyWhisper", "{role} lf inv, {what} {nope}")
+    C.G:ApplyFinder(201, "H")
+    check(W[3] and W[3].text == "Healer lf inv, Stratholme {nope}", "my own wording is used, and a word it doesn't know is left alone")
+    C.G.setOpt("applyWhisper", "  ")
+    check(C.G:ApplyWhisperText(r[201], "D") == "Hi! 60 " .. tostring((C.env.UnitClass("player"))) .. " DPS here for Stratholme. Invite please!",
+        "cleared, it's the usual message again")
+    check(C.G.OpenWhisper("Maku Stormblade", "hi") and W[#W].to == "Maku Stormblade" and W[#W].text == "hi",
+        "a name with a space is whispered whole")
+    -- Without those chat functions, the game's own whisper opens, and the line goes in after.
+    local keep = C.env.ChatEdit_ChooseBoxForSend
+    C.env.ChatEdit_ChooseBoxForSend = nil
+    check(C.G.OpenWhisper("Stranger-Other", "hello") and W[#W].to == "Stranger-Other" and W[#W].text == "hello",
+        "...and there's a second way to open one")
+    C.env.ChatEdit_ChooseBoxForSend = keep
+    C.G.whispered = {}
 
     C.G:FindPugs()
     check(C.st.finder[#C.st.finder] == "LFGParentFrame", "Find PuGs opens Looking for Group")
@@ -656,9 +724,37 @@ A.fire("GROUP_ROSTER_UPDATE")
 run(10)
 check(said(A, "is full"), "the leader is told it's full")
 check(npost(C, "M") == 0, "a full post closes for everyone")
+check(not A.st.raid, "a dungeon group stays a party")
 A.st.group = {}
 A.fire("GROUP_ROSTER_UPDATE")
 run(5)
+
+print("-- a raid post makes the party a raid")
+do
+    A.G:Post({ kind = "R", what = "Raid night", level = "H", size = 10, need = { T = 1, H = 2, D = 6 } })
+    run(5)
+    A.fire("GROUP_ROSTER_UPDATE")
+    check(not A.st.raid, "alone, there's nothing to convert")
+    -- Not mine to convert when someone else leads.
+    A.st.group, A.st.leader = { { name = "Funkyshade-" .. REALM } }, false
+    A.fire("GROUP_ROSTER_UPDATE")
+    check(not A.st.raid, "someone else's party is left alone")
+    A.st.leader = true
+    A.fire("GROUP_ROSTER_UPDATE")
+    check(A.st.raid == true, "the first to join turns my party into a raid")
+    -- ...and an invite does too, if the roster hasn't said so yet.
+    A.st.raid = false
+    C.G:Ask(A.G.mine.id, "D", "")
+    run(10)
+    local ask = A.G:Asks()[1]
+    local before = #A.st.invites
+    A.G:InviteAsk(ask.key)
+    check(A.st.raid == true and #A.st.invites == before + 1, "an invite converts first, then invites")
+    A.G:CloseMine("c")
+    A.st.group, A.st.raid = {}, false
+    A.fire("GROUP_ROSTER_UPDATE")
+    run(10)
+end
 
 print("-- scheduled group")
 local sched = C.G:Post({ kind = "R", what = "Voidspire", level = "H", size = 20, need = { T = 2, H = 4, D = 13 },

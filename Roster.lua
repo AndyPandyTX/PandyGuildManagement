@@ -41,10 +41,16 @@ local function ensureOfflineVisible()
     if ok and P(showing) == false then pcall(SetGuildRosterShowOffline, true) end
 end
 
--- { [guid] = record } and whether the read covered everyone.
+-- { [guid] = record }, whether the read covered everyone, and whether it
+-- lists only who's online ("Show Offline" unticked in the guild window).
 function PGM:ScanRoster()
     if not IsInGuild() then return nil, false end
     ensureOfflineVisible()
+    local onlineOnly = false
+    if GetGuildRosterShowOffline then
+        local ok, showing = pcall(GetGuildRosterShowOffline)
+        onlineOnly = ok and P(showing) == false
+    end
 
     local okN, total = pcall(GetNumGuildMembers)
     total = okN and P(total) or nil
@@ -88,7 +94,7 @@ function PGM:ScanRoster()
             seen = seen + 1
         end
     end
-    return snap, seen >= total
+    return snap, seen >= total, onlineOnly
 end
 
 -- ============================================================
@@ -195,7 +201,20 @@ local SUSPECT_CONFIRM = 60
 -- anyone's name, note, officer note or rank (or its name) changed.
 PGM.membersVersion, PGM.notesVersion = 0, 0
 
-function PGM:ApplyRoster(snap, complete)
+-- "Online" is only as good as the last read that listed them. Past this
+-- many seconds without one (a saved flag from the last session, mostly) it
+-- isn't believed.
+local STALE_ONLINE = 300
+
+-- Mark offline everyone this read doesn't list. Their last-seen stays what
+-- it was: the time of the last read that had them online.
+local function clearOnline(g, snap)
+    for guid, rec in pairs(g.members) do
+        if rec.online and not snap[guid] then rec.online = false end
+    end
+end
+
+function PGM:ApplyRoster(snap, complete, onlineOnly)
     local g = PGM.GuildDB(true)
     if not g then return end
     local now = PGM.Now()
@@ -251,7 +270,11 @@ function PGM:ApplyRoster(snap, complete)
             if old.short and new.short and old.short ~= new.short then
                 fresh[#fresh + 1] = PGM:AddLog(g, "rename", new, { from = old.short })
             end
-            if old.rankIndex and new.rankIndex and old.rankIndex ~= new.rankIndex then
+            -- A rank the guild master adds, removes or moves shifts the
+            -- index of everyone below it, and they keep their rank's name:
+            -- that's not a promote or demote for any of them.
+            if old.rankIndex and new.rankIndex and old.rankIndex ~= new.rankIndex
+                and not (old.rank and old.rank == new.rank) then
                 -- Lower index is the higher rank: 0 is the guild master.
                 local kind = new.rankIndex < old.rankIndex and "promote" or "demote"
                 fresh[#fresh + 1] = PGM:AddLog(g, kind, new, { from = old.rank, to = new.rank })
@@ -326,6 +349,11 @@ function PGM:ApplyRoster(snap, complete)
             end
         end
         g.lastComplete = now
+    elseif onlineOnly or now - (g.lastScan or 0) > STALE_ONLINE then
+        -- A read that leaves people out says nothing about them, so nobody
+        -- stays "online" on the strength of an old one: not when this read
+        -- lists exactly who's online, nor when the last was long ago.
+        clearOnline(g, snap)
     end
     g.lastScan = now
 
@@ -348,8 +376,8 @@ local function scanNow()
         pendingAfterCombat = true
         return
     end
-    local snap, complete = PGM:ScanRoster()
-    if snap then PGM:ApplyRoster(snap, complete) end
+    local snap, complete, onlineOnly = PGM:ScanRoster()
+    if snap then PGM:ApplyRoster(snap, complete, onlineOnly) end
 end
 
 -- GUILD_ROSTER_UPDATE comes in bursts (and every few seconds in a busy
@@ -398,6 +426,11 @@ PGM:RegisterEvent("PLAYER_REGEN_ENABLED", function()
 end)
 
 PGM:On("LOGIN", function()
+    -- Who was online when the game last closed isn't who's online now, and
+    -- the first read may be a while coming (none at all inside some
+    -- instances).
+    local g = PGM.GuildDB()
+    if g and PGM.Now() - (g.lastScan or 0) > STALE_ONLINE then clearOnline(g, {}) end
     C_Timer.After(4, function() PGM:RequestRoster(true) end)
     C_Timer.NewTicker(60, function() PGM:RequestRoster() end)
 end)

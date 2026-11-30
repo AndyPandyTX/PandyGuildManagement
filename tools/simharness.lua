@@ -469,6 +469,14 @@ do
     local function note(c, title)
         for _, n in ipairs(c.PGM:Notes()) do if n.title == title then return n end end
     end
+    -- An officer's private note about a member is a different thing, kept
+    -- in its own table: it's never a guild note.
+    A.g.notes[gid(3)] = "Owes me a flask"
+    check(#A.PGM:Notes() == 0, "a private member note isn't a guild note")
+    local old = { notes = { [gid(3)] = "mine", ["1-1"] = { title = "Old", text = "t", u = 1 } } }
+    A.PGM.GuildNotes(old)
+    check(old.guildNotes["1-1"] and old.guildNotes["1-1"].title == "Old" and old.notes["1-1"] == nil
+        and old.notes[gid(3)] == "mine", "guild notes saved by a test build move to their own table")
     check(C.PGM:SaveNote(nil, "Hack", "x") == nil, "a member can't write a note")
     check(A.PGM:SaveNote(nil, "  ", "x") == nil, "a note needs a title")
     -- A long note, with lines and accented letters, goes out in pieces.
@@ -514,6 +522,7 @@ do
     B.env.C_ChatInfo.SendAddonMessage("PandyGuildMgmt", table.concat({ "1n", id2, tostring(BASE + T), "1", "1", "Magicpayne\nRaid rules\nback" }, "\031"), "GUILD")
     run(3)
     check(note(C, "Raid rules") == nil, "a deleted note stays deleted")
+    check(A.g.notes[gid(3)] == "Owes me a flask", "the private note is untouched by all of it")
     -- The Notes page, drawn with stand-ins that keep text and click
     -- handlers: an officer adds, edits and deletes; a member only reads.
     local function notesPage(c)
@@ -584,6 +593,20 @@ do
         local cancel = rawget(page, "cancel")
         cancel.OnClick(cancel)
         tab.refresh(page)
+        -- A delete confirmed for one note while another is being edited
+        -- leaves that edit alone.
+        local temp = A.PGM:SaveNote(nil, "Temp", "x")
+        editB.OnClick(editB)
+        tab.refresh(page)
+        rawget(page, "area").edit:SetText("Council decides. Ties roll twice.")
+        A.env.StaticPopupDialogs.PANDYGUILD_DELETE_NOTE.OnAccept(nil, temp)
+        tab.refresh(page)
+        save.OnClick(save)
+        tab.refresh(page)
+        local same = 0
+        for _, x in ipairs(A.PGM:Notes()) do if x.title == "Loot rules" then same = same + 1 end end
+        check(same == 1 and note(A, "Loot rules").text == "Council decides. Ties roll twice." and note(A, "Temp") == nil,
+            "...deleting one note doesn't drop the edit of another")
         local del = rawget(page, "delete")
         del.OnClick(del)
         check(#shown == 1 and shown[1][2] == "Loot rules", "...Delete asks first")
@@ -1048,6 +1071,42 @@ P:Fire("ROSTER")
 check(P:BulkState(gid(26)) == "done", "reaching the target rank is done")
 P:BulkStop()
 
+print("-- a bulk run acts on the guild as it is now")
+do
+    -- Started, then left paused: by the next press Trollboi is back online
+    -- and one of the others has been given a raid team spot.
+    P:BulkSetIgnored("kick", gid(40), false)
+    local n = P:BulkStart("kick")
+    local waiting = {}
+    for _, it in ipairs(P:BulkMatches("kick")) do if it.guid ~= gid(40) then waiting[#waiting + 1] = it.guid end end
+    local onTeam = waiting[#waiting]
+    g.members[gid(40)].online = true
+    P:Teams()[1].members[onTeam] = { role = "DPS", status = "core" }
+    local text, items = P:BulkBatch()
+    local sent = {}
+    for _, it in ipairs(items or {}) do sent[it.guid] = true end
+    check(n >= 3 and text and not sent[gid(40)] and not sent[onTeam], "a paused run leaves out people who no longer match")
+    check(P:BulkState(gid(40)) == "skipped" and P:BulkState(onTeam) == "skipped" and P:BulkProgress().skipped == 2,
+        "...and says so, even past the end of the first batch")
+    check(P:BulkProgress().waiting == n - 2, "...the rest are still to go")
+    P:BulkStop()
+    g.members[gid(40)].online = false
+    P:Teams()[1].members[onTeam] = nil
+    P:BulkSetIgnored("kick", gid(40), true)
+
+    -- A promote under way keeps going though they've left the rank the rule
+    -- picked them at, and stops if they're no longer in the guild's reach.
+    yin.rankIndex, yin.rank = 6, "Trial"
+    P:BulkStart("promote")
+    P:BulkSent(select(2, P:BulkBatch()))
+    yin.rankIndex = 5
+    P:Fire("ROSTER")
+    check(P:BulkBatch() == yinCmd, "a promote half done isn't skipped for having left its old rank")
+    yin.rankIndex = 4
+    check(P:BulkBatch() == nil and P:BulkState(gid(26)) == "done", "moved the rest of the way by someone else: nothing more is sent")
+    P:BulkStop()
+end
+
 -- "In guild 5 days or more" for someone who was already here when this copy
 -- first read the roster: no join date, but at least since then.
 do
@@ -1148,6 +1207,53 @@ local last = g.log[#g.log]
 check(last.kind == "leave" and last.name == "Demonpandy", "Demonpandy's leave is logged")
 check(P.LogText(last):find("left the guild. Still here: Nattypandy", 1, true), "her main still here is listed: " .. P.LogText(last))
 
+print("-- rank shuffles and who's online")
+do
+    local function copy()
+        local snap = {}
+        for guid, rec in pairs(g.members) do
+            local c = {}
+            for k, v in pairs(rec) do c[k] = v end
+            snap[guid] = c
+        end
+        return snap
+    end
+    local orig = copy()
+    -- The guild master adds a rank: everyone below it moves down an index
+    -- and keeps their rank's name.
+    local at, moved = #g.log, 0
+    local snap = copy()
+    for _, rec in pairs(snap) do
+        if (rec.rankIndex or 0) >= 4 then rec.rankIndex = rec.rankIndex + 1 moved = moved + 1 end
+    end
+    P:ApplyRoster(snap, true)
+    check(moved > 3 and #g.log == at, "a rank the guild master adds isn't " .. moved .. " demotes")
+    snap = copy()
+    snap[gid(13)].rankIndex, snap[gid(13)].rank = snap[gid(13)].rankIndex + 1, "Lowly"
+    P:ApplyRoster(snap, true)
+    check(#g.log == at + 1 and g.log[#g.log].kind == "demote" and g.log[#g.log].name == "Codiex", "a real demote still is one")
+
+    -- "Show Offline" unticked: the read lists only who's online.
+    g.members[gid(13)].online = true
+    local me = {}
+    for k, v in pairs(g.members[gid(10)]) do me[k] = v end
+    me.online = true
+    P:ApplyRoster({ [gid(10)] = me }, false, true)
+    check(g.members[gid(13)].online == false and g.members[gid(10)].online == true,
+        "someone missing from an online-only read isn't online")
+    g.members[gid(13)].online = true
+    P:ApplyRoster({ [gid(10)] = g.members[gid(10)] }, false, false)
+    check(g.members[gid(13)].online == true, "a read that's just partial marks nobody offline")
+    g.lastScan = g.lastScan - 3600
+    P:ApplyRoster({ [gid(10)] = g.members[gid(10)] }, false, false)
+    check(g.members[gid(13)].online == false, "...unless the last read was long ago: a saved 'online' isn't believed")
+
+    for guid, rec in pairs(orig) do
+        local m = g.members[guid]
+        if m then m.rankIndex, m.rank, m.online = rec.rankIndex, rec.rank, rec.online end
+    end
+end
+
 print("-- raid nights: no duplicates, no wrong merges, deletes stick")
 do
     local now = BASE + math.floor(T)
@@ -1229,6 +1335,29 @@ do
     G.PGM:CreateTeam("Scratch")
     run(150)
     check(teamNamed(G, "Team Mercy") ~= nil and teamNamed(G, "Team Zenith") ~= nil, "an edit right after login doesn't skip the catch-up")
+
+    -- The same when what it missed is hours old, with a newer change since
+    -- and everyone else caught up: nothing but its own catch-up brings it.
+    local tue = A.PGM:CreateTeam("Tuesday")
+    run(4000, 1)
+    local later = A.PGM:CreateTeam("Later")
+    run(4000, 1)
+    for _, c in pairs(clients) do
+        local sy = c.g and c.g.sync
+        if sy then sy.caught = sy.newest end
+    end
+    local G2 = newClient(gid(15), "Demonpandy")
+    check(G2.PGM:CanEdit(), "(an officer logs in)")
+    local scratch = G2.PGM:CreateTeam("Scratch2")
+    run(150)
+    check(teamNamed(G2, "Tuesday") ~= nil and teamNamed(G2, "Later") ~= nil, "...nor when what it missed is hours old")
+    check(teamNamed(A, "Scratch2") ~= nil, "...and its own edit still goes out")
+    local sy = G2.g.sync
+    check(sy.caught >= sy.newest, "...and it ends caught up")
+    for _, t in ipairs({ tue, later, scratch }) do
+        if t then A.PGM:DeleteTeam(type(t) == "table" and t.id or t) end
+    end
+    run(10)
 
     -- Wild activity numbers are kept within what's possible.
     local hour = math.floor((BASE + T) / 3600) - 3

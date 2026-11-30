@@ -249,11 +249,23 @@ local function refresh(p)
     p.mains:SetActive(state.mains)
     if not p.sized then
         p.sized = true
-        p:HookScript("OnSizeChanged", function() layout(p) UI:Refresh() end)
+        -- A window being dragged to a new size calls this many times a
+        -- second, for this page whether it's the one showing or not. Hidden,
+        -- it's laid out when next shown (just below); showing, only the
+        -- charts are drawn to the width, and the numbers haven't changed.
+        p:HookScript("OnSizeChanged", function()
+            if not p:IsVisible() then return end
+            layout(p)
+            if p.data then
+                p.byHour:SetData(p.data)
+                p.week:SetData(p.data)
+            end
+        end)
     end
     layout(p)
 
     local o = PGM:ComputeActivity(state.days, state.mains)
+    p.data = o
     local t = p.tiles
     t[1].value:SetText(("%.1f"):format(o.avg))
     t[1].note:SetText("in game at once")

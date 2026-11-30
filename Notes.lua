@@ -13,8 +13,7 @@ PGM.NOTES_MAX = 20
 local function notes()
     local g = PGM.GuildDB(true)
     if not g then return nil end
-    g.notes = g.notes or {}
-    return g.notes
+    return PGM.GuildNotes(g)
 end
 
 -- At most `max` bytes, cut between characters, not inside one.

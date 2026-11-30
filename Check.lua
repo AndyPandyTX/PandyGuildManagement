@@ -136,7 +136,7 @@ local function groupFinder(out)
         "C_LFGList.GetSearchResults", "C_LFGList.GetSearchResultInfo", "C_LFGList.GetSearchResultLeaderInfo",
         "C_LFGList.GetSearchResultMemberInfo", "C_LFGList.GetActiveEntryInfo", "C_LFGList.HasActiveEntryInfo",
         "C_LFGList.RemoveListing", "C_LFGList.GetApplicationInfo", "C_PartyInfo.InviteUnit", "InviteUnit",
-        "C_ChatInfo.SendChatMessage", "SendChatMessage", "C_ChatInfo.SendAddonMessage",
+        "C_PartyInfo.ConvertToRaid", "ConvertToRaid", "C_ChatInfo.SendChatMessage", "SendChatMessage", "C_ChatInfo.SendAddonMessage",
         "ChatFrame_SendTell", "ChatFrameUtil.SendTell", "C_FriendList.SendWho",
     })
     local ok, res = pcall(searchResults)
@@ -165,12 +165,14 @@ local function groupFinder(out)
         end
         out.categories[#out.categories + 1] = c
     end
+    -- true or false where the game can say; "unknown" where it can't.
+    local valid = C_EventUtils and C_EventUtils.IsEventValid
     local events = {}
     for _, e in ipairs({ "LFG_LIST_ACTIVE_ENTRY_UPDATE", "LFG_LIST_SEARCH_RESULTS_RECEIVED",
             "LFG_LIST_SEARCH_RESULT_UPDATED", "LFG_LIST_APPLICATION_STATUS_UPDATED", "LFG_LIST_APPLICANT_LIST_UPDATED",
             "LFG_LIST_APPLICANT_UPDATED", "CHALLENGE_MODE_COMPLETED", "PLAYER_SPECIALIZATION_CHANGED",
             "GUILD_RECIPE_KNOWN_BY_MEMBERS", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE" }) do
-        events[e] = C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid(e) or "unknown"
+        if valid then events[e] = valid(e) and true or false else events[e] = "unknown" end
     end
     out.events = events
     local spec = GetSpecialization and select(2, pcall(GetSpecialization))

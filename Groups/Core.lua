@@ -47,14 +47,36 @@ G.KIND_SIZE = { M = 5, R = 20, D = 5, O = 5 }
 G.KIND_NEED = { M = { T = 1, H = 1, D = 3 }, R = { T = 2, H = 4, D = 14 }, D = { T = 1, H = 1, D = 3 },
                 O = { T = 1, H = 1, D = 3 } }
 
+-- The sizes a raid can be picked at on Post a group (Forever only).
+G.RAID_SIZES = nil
+
 -- WoW Forever has no Mythic+ or delves: "M" posts are plain dungeons there
--- (the wire letter stays, as Forever never talks to retail), and raids go up
--- to 40.
+-- (the wire letter stays, as Forever never talks to retail). Raids go up to
+-- 40 (what a listing with no size is taken for) and are posted at 10, 20
+-- or 40, and quest groups get a kind of their own ("Q"; a copy
+-- that doesn't know it reads it as Other). In browsing, quests sit with
+-- Other, under Custom.
 if PGM.IS_FOREVER then
-    G.KINDS = { "M", "R", "O" }
+    G.KINDS = { "M", "R", "Q", "O" }
     G.KIND_LABEL.M = "Dungeon"
     G.KIND_ICON.M = "Interface\\Icons\\INV_Misc_Key_14"
+    G.KIND_LABEL.Q = "Quest"
+    G.KIND_ICON.Q = "Interface\\Icons\\INV_Scroll_03"
+    G.KIND_SIZE.Q = 5
+    G.KIND_NEED.Q = { T = 1, H = 1, D = 3 }
     G.KIND_SIZE.R = 40
+    G.RAID_SIZES = { 10, 20, 40 }
+end
+
+-- The size Post a group starts a kind at: the first raid size where there's
+-- a choice, the kind's usual size otherwise.
+function G.FormSize(kind)
+    return kind == "R" and G.RAID_SIZES and G.RAID_SIZES[1] or G.KIND_SIZE[kind]
+end
+
+-- The browse category a kind shows under: its own, or Other's.
+function G.BrowseKind(kind)
+    return kind == "Q" and "O" or kind
 end
 
 -- The roles a group of this kind and size starts from. On Forever a raid's
@@ -82,13 +104,13 @@ if PGM.IS_FOREVER then table.remove(G.OPEN_ON, 3) end
 
 local DEFAULTS = {
     ping = true,
-    pingKinds = { M = true, R = true, D = true, O = true },
+    pingKinds = { M = true, R = true, D = true, Q = true, O = true },
     roles = {},             -- roles I'll play; empty means "my spec's"
     guildFirst = 5,         -- minutes before Find PuGs lights up
     shareListing = true,    -- post my Group Finder listing to the guild
     openOn = { list = true, apply = true, browse = true },   -- see G.OPEN_ON
     looking = false,        -- "I'm up for a group"
-    lookingKinds = { M = true, R = false, D = not PGM.IS_FOREVER, O = false },
+    lookingKinds = { M = true, R = false, D = not PGM.IS_FOREVER, Q = false, O = false },
     freeMaxOnly = true,
     freeAddonOnly = false,
     keysSort = "level",
@@ -98,6 +120,9 @@ local DEFAULTS = {
     -- Tell the guild: {key} is the keystone link (or what the group is),
     -- {needs} the roles still open, {name} your character.
     announce = "{key} - needs {needs}. Whisper me to join!",
+    -- What Apply whispers to a group's leader (WoW Forever, which has no
+    -- applications). Empty means G.APPLY_WHISPER.
+    applyWhisper = "Hi! {level} {class} {role} here for {what}. Invite please!",
     -- LFG chat's filters (WoW Forever only).
     -- post and channel: the saved line to send, and the channel's name.
     chat = { dungeons = true, raids = true, other = true, trade = true, lfg = true, fits = false,

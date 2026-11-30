@@ -286,6 +286,9 @@ local function build()
 end
 
 function UI:OpenProfile(guid)
+    -- Asked for from outside the window (the Guild crafters panel's menu),
+    -- it may not be open, or even made yet.
+    if not (self.frame and self.frame:IsShown()) then self:Show() end
     if not self.profile then build() end
     -- Commit a half-typed private note to whoever it was for, and put away
     -- any secure button from the page underneath (an armed Bulk run among

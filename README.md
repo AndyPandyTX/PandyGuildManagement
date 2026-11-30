@@ -252,6 +252,9 @@ game lets your rank do:
 - After each press the roster is read again to confirm who was done. Anything
   that didn't take is tried once more, then marked failed. Removals show in
   History as "was removed from the guild".
+- A run can be left and resumed. Each press checks everyone still waiting
+  again: someone who no longer matches their rule (back online, promoted,
+  now on a raid team) is left alone and marked "no longer matches".
 - It never lists you, the guild master, or anyone at your rank or above. It
   disarms in combat, when you leave the page and when you close the window.
   Rules aren't shared with the guild.
@@ -298,8 +301,8 @@ The same addon runs on WoW Forever. Everything above works there, except:
   opens. Guildies without the addon, or who haven't opened that profession
   since installing it, aren't listed. Recipes others share become
   searchable by name too.
-- The group finder posts dungeons instead of Mythic+ keys, and raids up to 40
-  with roles to match. There are no delves, keystones or M+ scores, and
+- The group finder posts dungeons instead of Mythic+ keys, quest groups, and
+  raids of 10, 20 or 40 (pick one beside Size) with roles to match. There are no delves, keystones or M+ scores, and
   **Find PuGs** opens Looking for Group.
 - **LFG Chat** (Forever only, under Groups) reads your chat channels and guild
   chat for LFM, LFG, WTS and WTB lines. It sorts them under each dungeon and

@@ -67,6 +67,8 @@ function G.PostTitle(p)
         return (what ~= "" and what or "Raid") .. (level ~= "" and (" (" .. level .. ")") or "")
     elseif p.kind == "D" then
         return (what ~= "" and what or "Delve") .. (level ~= "" and (" tier " .. level) or "")
+    elseif p.kind == "Q" then
+        return what ~= "" and what or "Quest"
     end
     return what ~= "" and what or "Group"
 end
@@ -309,6 +311,38 @@ function G:Asks()
     return out
 end
 
+-- A raid post needs a raid: a party takes no sixth player, and the invite
+-- that would be it is turned away. Nobody can convert a party while alone,
+-- so this runs before each invite and whenever my group changes: the party
+-- becomes a raid as soon as there is one. With no post given, it looks at
+-- my live post and at a scheduled raid of mine that's inviting around its
+-- start time.
+local RAID_UP_EARLY = 1800
+local function wantsRaid(p)
+    return p and p.kind == "R" and (p.size or 0) > 5
+end
+
+function G:RaidUp(p)
+    if not p then
+        if wantsRaid(G.mine) then
+            p = G.mine
+        else
+            local now = PGM.Now()
+            for _, sp in pairs(G.posts) do
+                if sp.mine and wantsRaid(sp) and sp.invited and next(sp.invited) and (sp.start or 0) - RAID_UP_EARLY <= now then
+                    p = sp
+                    break
+                end
+            end
+        end
+    end
+    if not wantsRaid(p) then return false end
+    if not G.InGroup() or PGM.Plain(IsInRaid()) or not G.IsLeader() then return false end
+    local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
+    if not convert then return false end
+    return (pcall(convert))
+end
+
 -- From a click: the game invites only from one. A Group Finder applicant
 -- is invited through the Group Finder (their whole application at once).
 function G:InviteAsk(key)
@@ -316,6 +350,7 @@ function G:InviteAsk(key)
     local p = G.mine
     local a = p and p.asks[key]
     if not a then return end
+    G:RaidUp(p)
     if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(a.name) end
     a.state = "invited"
     G.Send(true, "Y", p.id, a.name, "i")
@@ -355,6 +390,7 @@ function G:InviteNextSignup(id)
         local key = PGM.SyncNorm(it.rec.name)
         if it.rec.online and not inGroup[key] and not p.invited[it.guid] then
             p.invited[it.guid] = true
+            G:RaidUp(p)
             if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(it.rec.name) end
             G:Fire("POSTS")
             return it.rec.short
@@ -373,7 +409,7 @@ end
 
 -- After the guild-first wait: open Blizzard's Group Finder. Listing a group
 -- needs a real click on its own List Group button, so that part is theirs.
-local FINDER_CATEGORY = { M = "Dungeons", R = "Raids", D = "Delves", O = "Custom" }
+local FINDER_CATEGORY = { M = "Dungeons", R = "Raids", D = "Delves", Q = "Custom", O = "Custom" }
 function G:FindPugs()
     local p = G.mine
     G.OpenFinder()
@@ -608,6 +644,7 @@ end
 
 local recountTimer
 G:RegisterEvent("GROUP_ROSTER_UPDATE", function()
+    G:RaidUp()
     if not G.mine or recountTimer then return end
     recountTimer = C_Timer.NewTimer(1, function()
         recountTimer = nil

@@ -189,8 +189,10 @@ local function groupOf(ctx, guid)
     return group
 end
 
-local function matches(r, action, guid, rec, myRank, ctx)
-    if r.ranks and next(r.ranks) and not r.ranks[rec.rankIndex] then return false end
+-- `anyRank` leaves the rule's rank filter out: a promote or demote under
+-- way has moved them off the rank it picked them at.
+local function matches(r, action, guid, rec, myRank, ctx, anyRank)
+    if not anyRank and r.ranks and next(r.ranks) and not r.ranks[rec.rankIndex] then return false end
     local away = daysAway(rec)
     -- An unknown last-online never counts as away: better to skip someone.
     if r.awayDays and (not away or away < r.awayDays) then return false end
@@ -270,8 +272,9 @@ end
 -- RUNNING
 -- ============================================================
 -- Each queued person has a state: nil (waiting), "pending" (sent, waiting
--- to see it in the roster), "done", "failed" or "gone" (left on their own
--- before a promote or demote).
+-- to see it in the roster), "done", "failed", "gone" (left on their own
+-- before a promote or demote) or "skipped" (no longer what their rule asks
+-- for by the time their turn came).
 
 local ticker
 
@@ -348,12 +351,25 @@ end
 -- The next batch: the macro text and the people in it, or nil when nobody
 -- is waiting. Someone needing more steps than fit is started anyway; the
 -- rest of their steps come in a later batch.
+-- Everyone still waiting is checked against the guild as it is now, not as
+-- it was when the run began: a run can sit paused for hours, and someone
+-- who has logged in, been promoted or joined a raid team since is left
+-- alone ("skipped").
 function PGM:BulkBatch()
     if not Bulk.action then return nil end
     local g = PGM.GuildDB()
     if not g then return nil end
     local verb = PGM.BULK_VERB[Bulk.action]
-    local lines, size, items = {}, 0, {}
+    local myRank, me = PGM:MyRankIndex(), PGM:MyGuid()
+    local ctx
+    local function still(item, rec)
+        if not (myRank and item.rule) or item.guid == me or not rec.rankIndex or rec.rankIndex <= myRank then
+            return false
+        end
+        ctx = ctx or context(g)
+        return matches(item.rule, Bulk.action, item.guid, rec, myRank, ctx, Bulk.action ~= "kick")
+    end
+    local lines, size, items, full = {}, 0, {}, false
     for _, item in ipairs(Bulk.queue) do
         local st = Bulk.state[item.guid]
         if not (st and st.s) then
@@ -363,14 +379,19 @@ function PGM:BulkBatch()
                 Bulk.state[item.guid] = { s = Bulk.action == "kick" and "done" or "gone", tries = 0 }
             elseif n == 0 then
                 Bulk.state[item.guid] = { s = "done", tries = 0 }
-            elseif rec.name then
+            elseif not still(item, rec) then
+                Bulk.state[item.guid] = { s = "skipped", tries = 0 }
+            elseif rec.name and not full then
                 -- One rank per person per press (see the top of the file).
                 local line = verb .. " " .. PGM.CommandName(rec)
                 local extra = #line + (size > 0 and 1 or 0)
-                if size + extra > MACRO_MAX then break end   -- the macro is full
-                lines[#lines + 1] = line
-                size = size + extra
-                items[#items + 1] = item
+                if size + extra > MACRO_MAX then
+                    full = true   -- the rest wait for the next press
+                else
+                    lines[#lines + 1] = line
+                    size = size + extra
+                    items[#items + 1] = item
+                end
             end
         end
     end
@@ -394,9 +415,9 @@ function PGM:BulkSent(items)
     PGM:Fire("BULK")
 end
 
--- { waiting, pending, done, failed, gone, total }
+-- { waiting, pending, done, failed, gone, skipped, total }
 function PGM:BulkProgress()
-    local p = { waiting = 0, pending = 0, done = 0, failed = 0, gone = 0, total = 0 }
+    local p = { waiting = 0, pending = 0, done = 0, failed = 0, gone = 0, skipped = 0, total = 0 }
     if not Bulk.action then return p end
     for _, item in ipairs(Bulk.queue) do
         local st = Bulk.state[item.guid]

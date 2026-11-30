@@ -9,8 +9,8 @@ are) and invite with a click.
 Type `/pgg`, or open `/pgm` and look under **Groups** in the sidebar. Turn it
 off in Settings (Group finder) or with `/pgg off`; its pages then leave the
 sidebar and it stops sending and listening. Works on retail (Midnight) and
-WoW Forever (dungeons and raids up to 40 there: no keystones, delves or
-scores).
+WoW Forever (dungeons, raids of 10, 20 or 40, and quest groups there: no
+keystones, delves or scores).
 
 ## With Blizzard's Group Finder
 
@@ -81,6 +81,11 @@ character's score comes from the game; main, warband and roles need RaiderIO.
     finds the keys
     either side of it (10 finds 9 to 11); a range (10-12) is exact. If OAK
     has the box at the time, it's left there and the panel says so.
+  - On WoW Forever there are no applications: **Apply** opens a whisper to
+    the group's leader with your message typed in, ready to send with Enter.
+    The **Whisper** line in the Filters panel sets what it says; `{role}`,
+    `{class}`, `{level}` and `{what}` are filled in, and clearing it brings
+    back the usual message.
   - **Apply** sends a Group Finder application with your Apply as roles
     (right-click for one role). On a guild post it's **Ask to join**.
   - **Your requests go to the top** on the next search, whatever the
@@ -112,6 +117,9 @@ posts behave:
   keystone is filled in); size; the roles you still need; a note; and when it
   starts. Leave Start empty for now, or type `20:30`, `Sat 20:30` or `+30`
   for a scheduled group.
+- **On WoW Forever:** Dungeon, Raid, Quest or Other. A raid starts at 10;
+  the 10, 20 and 40 buttons beside Size set the size and the tanks, healers
+  and DPS it needs. Quest groups show under Custom when browsing.
 - **Show to:** everyone, or one raid team. Team-only posts are a view filter:
   the whole guild's copies hold them, other teams just don't see them.
 - **Guild first:** for 5, 10 or 15 minutes only guildies can see your post,
@@ -119,7 +127,8 @@ posts behave:
   is your own click (the game requires it).
 - **Your group:** what's still needed, and everyone asking to join, with
   role, spec, item level, M+ score and their main's name for alts.
-  **Invite** and **Decline** on each.
+  **Invite** and **Decline** on each. For a raid, your party becomes a raid
+  as soon as someone joins, so invites past the fifth go through.
 - **Guild groups:** everyone's posts, live ones first, then scheduled ones by
   start time. **Ask to join** picks your role from your spec; right-click to
   ask as another role, or to whisper the leader. Scheduled ones have **Sign

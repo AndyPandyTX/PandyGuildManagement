@@ -571,8 +571,96 @@ function G:FinderResults()
     return results
 end
 
--- Apply to a result, from a click: as `role`, or every role I play.
+-- ============================================================
+-- APPLYING BY WHISPER (WOW FOREVER)
+-- ============================================================
+-- Forever's Looking for Group has no applications to send: you whisper the
+-- leader. Apply opens that whisper with a line of your own typed in, ready
+-- to send with Enter. {role}, {class}, {level} and {what} are filled in.
+G.APPLY_WHISPER = "Hi! {level} {class} {role} here for {what}. Invite please!"
+G.whispered = {}    -- leaders whispered this session, by name
+
+local ROLE_WORD = { T = "Tank", H = "Healer", D = "DPS" }
+
+-- The line for a result, as `role` or the first open role I play.
+function G:ApplyWhisperText(res, role)
+    local text = G.opt("applyWhisper")
+    if not text or strtrim(text) == "" then text = G.APPLY_WHISPER end
+    if not role then
+        local mine = G.MyRoles()
+        for _, r in ipairs(G.ROLES) do
+            if mine[r] and ((res and res.need and res.need[r]) or 0) > 0 then
+                role = r
+                break
+            end
+        end
+        role = role or G.SpecRole()
+    end
+    local level = num(UnitLevel("player"))
+    local fill = {
+        role = ROLE_WORD[role] or "",
+        class = str((UnitClass("player"))) or "",
+        level = level and tostring(level) or "",
+        what = (res and (res.what or "") ~= "" and res.what) or "your group",
+    }
+    -- A function as the replacement: a word it doesn't know stays as typed.
+    text = text:gsub("{(%a+)}", function(k) return fill[k] end)
+    -- No cut to length: it's only typed into the chat box, which has its
+    -- own limit.
+    return strtrim((text:gsub("%s+", " ")))
+end
+
+-- Open a whisper to `name` with `text` typed in. Nothing is sent until the
+-- player presses Enter. The target is set on the chat box itself, not
+-- through "/w name": a Forever name can have a space, where the command
+-- would cut it. Returns false if no whisper could be opened.
+function G.OpenWhisper(name, text)
+    local util = ChatFrameUtil
+    local ok = pcall(function()
+        local choose = (util and util.ChooseBoxForSend) or ChatEdit_ChooseBoxForSend
+        local activate = (util and util.ActivateChat) or ChatEdit_ActivateChat
+        local box = choose()
+        activate(box)
+        box:SetAttribute("chatType", "WHISPER")
+        box:SetAttribute("tellTarget", name)
+        if box.UpdateHeader then box:UpdateHeader() else ChatEdit_UpdateHeader(box) end
+        box:SetText(text or "")
+    end)
+    if ok then return true end
+    -- The game's own way, then the line typed after it.
+    local tell = (util and util.SendTell) or ChatFrame_SendTell
+    if not (tell and pcall(tell, name)) then return false end
+    local active = (util and util.GetActiveWindow) or ChatEdit_GetActiveWindow
+    local box = active and select(2, pcall(active))
+    if type(box) == "table" and box.Insert and (text or "") ~= "" then pcall(box.Insert, box, text) end
+    return true
+end
+
+function G:WhisperLeader(id, role)
+    local res
+    for _, r in ipairs(results) do
+        if r.id == id then res = r break end
+    end
+    if not (res and res.leader) then
+        PGM.Print("Can't tell who leads that group. Message them from the Looking for Group window instead.")
+        return false
+    end
+    if not G.OpenWhisper(res.leader, G:ApplyWhisperText(res, role)) then
+        PGM.Print(("Couldn't open a whisper. Type /w %s to ask."):format(res.leader))
+        return false
+    end
+    G.whispered[res.leader] = true
+    G:Fire("FINDER")
+    return true
+end
+
+-- Apply to a result, from a click: as `role`, or every role I play. On
+-- Forever that's a whisper to its leader.
 function G:ApplyFinder(id, role)
+    if PGM.IS_FOREVER then
+        G:WhisperLeader(id, role)
+        return
+    end
     local roles = role and { [role] = true } or G.MyRoles()
     local ok = LFG.ApplyToGroup and pcall(LFG.ApplyToGroup, id, roles.T or false, roles.H or false, roles.D or false)
     if not ok then PGM.Print("The game wouldn't send that application. Apply from the Group Finder instead.") end
@@ -698,7 +786,7 @@ function G:Board(f)
     local roles = G.MyRoles()
     local out = {}
     for _, row in ipairs(rows) do
-        local keep = (not f.kind or row.kind == f.kind)
+        local keep = (not f.kind or G.BrowseKind(row.kind) == f.kind)
             and (not f.guildOnly or row.guild)
             and (PGM.IS_FOREVER or (tonumber(f.minRating) or 0) <= 0 or row.score >= tonumber(f.minRating))
             and (not f.playstyle or row.playstyle == f.playstyle)
@@ -802,13 +890,13 @@ function G:BoardActivities(kind)
     if kind == "M" and #G.SeasonDungeons() > 0 then return G.SeasonDungeons() end
     local seen, out = {}, {}
     for _, r in ipairs(results) do
-        if r.kind == kind and r.what ~= "" and not seen[r.what] then
+        if G.BrowseKind(r.kind) == kind and r.what ~= "" and not seen[r.what] then
             seen[r.what] = true
             out[#out + 1] = { name = r.what }
         end
     end
     for _, p in pairs(G.posts) do
-        if p.kind == kind and (p.what or "") ~= "" and not seen[p.what] then
+        if G.BrowseKind(p.kind) == kind and (p.what or "") ~= "" and not seen[p.what] then
             seen[p.what] = true
             out[#out + 1] = { name = p.what }
         end

@@ -114,6 +114,7 @@ local function store()
     s.joinU = s.joinU or {}
     s.noteDel = s.noteDel or {}
     g.notes = g.notes or {}
+    PGM.GuildNotes(g)
     g.linkU = g.linkU or {}
     g.users = g.users or {}
     g.claims = g.claims or {}
@@ -145,10 +146,13 @@ end
 -- Our own edit: `newest` moves, and so does `caught` if we were caught up
 -- before it (making a change can't have made us miss anything). Otherwise
 -- the officer who made a change was sent it back at their next hello.
+-- Not before the login catch-up, though: until then "caught up" only means
+-- nothing has arrived yet, and an edit made that early (a join date filled
+-- in, a raid night closed) would hide everything we missed while away.
 local function mine(u)
     local _, s = store()
     if not (s and u) then return end
-    local wasCaught = s.caught >= s.newest
+    local wasCaught = Sync.settled and s.caught >= s.newest
     bump(u)
     if wasCaught and u > s.caught then s.caught = u end
 end
@@ -639,7 +643,7 @@ end
 
 function PGM:SyncNote(id)
     local g = store()
-    local e = g and g.notes[id]
+    local e = g and g.guildNotes[id]
     if not e then return end
     mine(e.u)
     sendNote(id, e)
@@ -743,7 +747,7 @@ local function dump(target, since)
             end
         end
     end
-    for id, e in pairs(g.notes) do
+    for id, e in pairs(g.guildNotes) do
         if (e.u or 0) > since then sendNote(id, e) n = n + 1 end
     end
     for id, u in pairs(s.noteDel) do
@@ -1066,7 +1070,7 @@ function handlers.n(f)
         return
     end
     if s.noteDel[id] then return end
-    local have = g.notes[id]
+    local have = g.guildNotes[id]
     if have and u <= (have.u or 0) then return end
     local parts = noteParts[id]
     if parts and parts.u > u then return end   -- a newer edit is already coming in
@@ -1081,7 +1085,7 @@ function handlers.n(f)
     noteParts[id] = nil
     local by, title, text = table.concat(parts.got, "", 1, n):match("^([^\n]*)\n([^\n]*)\n(.*)$")
     if not (title and title ~= "") then return end
-    g.notes[id] = { title = PGM.NoteCut(title, PGM.NOTE_TITLE_MAX), text = PGM.NoteCut(text, PGM.NOTE_TEXT_MAX),
+    g.guildNotes[id] = { title = PGM.NoteCut(title, PGM.NOTE_TITLE_MAX), text = PGM.NoteCut(text, PGM.NOTE_TEXT_MAX),
                     by = by ~= "" and by or nil, u = u }
     applied(u)
     changed("NOTES")
@@ -1092,7 +1096,7 @@ function handlers.k(f)
     local id, u = f[2], clampU(f[3])
     if not (id and id ~= "" and #id <= 32 and u) or (s.noteDel[id] or 0) >= u then return end
     s.noteDel[id] = u
-    g.notes[id] = nil
+    g.guildNotes[id] = nil
     noteParts[id] = nil
     applied(u)
     changed("NOTES")
