@@ -99,6 +99,7 @@ end
 local function plain(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", ""))
 end
+G.PlainChat = plain   -- Whispers.lua reads whispers the same way
 
 -- What a chat line is: { kind = "M" (group wants more) / "G" (player wants a
 -- group) / "T" (trade), places = { keys }, roles = "THD" }, or nil when it's

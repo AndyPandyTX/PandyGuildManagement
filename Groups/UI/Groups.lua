@@ -1502,6 +1502,13 @@ local function build(p)
         p.viewChips[v[1]] = chip
         prev = chip
     end
+    -- WoW Forever: the Whispers window, with how many people are in it.
+    if GU.ToggleWhispers then
+        p.whispers = W.Button(p, "Whispers", 90, 22, C.text2)
+        p.whispers:SetPoint("LEFT", prev, "RIGHT", 12, 0)
+        p.whispers.tip = "Who's whispered while your group was in Looking for Group, by person. It opens by itself when someone new does."
+        p.whispers:SetScript("OnClick", GU.ToggleWhispers)
+    end
     p.status = W.FS(p, 11, C.text2, "RIGHT")
     p.status:SetPoint("TOPRIGHT", 0, -4)
     p.status:SetWidth(380)
@@ -1555,6 +1562,12 @@ local function refresh(p)
     p.viewChips.mine:SetWidth(p.viewChips.mine.fs:GetStringWidth() + 24)
     for id, chip in pairs(p.viewChips) do chip:SetActive(id == state.view) end
     p.viewChips.mine:SetAccent(asks > 0 and state.view ~= "mine" and C.jade or (state.view == "mine" and C.text or C.text2))
+
+    if GU.ToggleWhispers then
+        local n, unread = G:WhisperCount()
+        p.whispers:SetLabel(n > 0 and ("Whispers (" .. n .. ")") or "Whispers")
+        p.whispers:SetAccent(unread > 0 and C.jade or C.text2)
+    end
 
     if PGM.SyncBlocked() then
         p.status:SetText(PGM.Hex(C.amber) .. "In an instance: guild posts and asks wait until you're out.|r")

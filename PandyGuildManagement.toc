@@ -65,8 +65,10 @@ Groups\Status.lua
 Groups\Posts.lua
 Groups\GroupFinder.lua
 Groups\Chat.lua
+Groups\Whispers.lua
 Groups\UI\Common.lua
 Groups\UI\Groups.lua
 Groups\UI\Free.lua
 Groups\UI\Chat.lua
+Groups\UI\Whispers.lua
 Groups\UI\Keys.lua

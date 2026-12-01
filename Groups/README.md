@@ -196,6 +196,32 @@ chat. What others said isn't sent or saved; it starts empty at login.
   send twice within 5 seconds, and the game only lets it send from a click
   or a key press.
 
+## Whispers (WoW Forever)
+
+Forever's Looking for Group has no applications, so people whisper the
+leader. While your group is listed there and you lead it (or you're alone),
+those whispers are gathered in a small window of their own.
+
+- **One row per person**, with their class, their level, a role if they
+  said one, how many whispers and how long ago. Sorted by class, then level
+  (highest first), then who whispered first.
+- **Click a row** to open their whispers under it, with your replies.
+  **Invite**, **Reply** and **x** (dismiss) sit on the row; right-click for
+  /who and a guildie's profile.
+- **Class** is the game's. **Level** the game doesn't give for a whisper,
+  so it's what they said ("60 mage", "lvl 58", or the Apply line above), a
+  guildie's from the roster, or a /who answer (right-click, Who is this?).
+  Until then it's a "?" and sorts last in its class.
+- **Only whispers**, and only from people not in your group. Someone who
+  joins comes off the list. Nobody new is added once you delist or stop
+  leading; a row goes 30 minutes after the last word with them. Nothing is
+  saved.
+- **It opens by itself** when someone new whispers (after the fight, if
+  you're in one) unless you untick that in the window. The **Whispers**
+  button on the Groups page and `/pgg whispers` open it by hand. Drag it
+  anywhere; it stays there. Escape doesn't close it.
+- Your whispers still show in chat as usual.
+
 ## How posts clean up
 
 - Full: your copy counts who joins (by their assigned role, or the role

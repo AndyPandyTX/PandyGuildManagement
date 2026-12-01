@@ -150,7 +150,8 @@ local RIO = {
 local PGM_FILES = { "Core.lua", "Club.lua", "Roster.lua", "GuildEvents.lua", "Alts.lua", "Attendance.lua", "Teams.lua",
                     "Sync.lua", "Grm.lua", "Activity.lua", "Stats.lua", "Progress.lua", "Bulk.lua" }
 local GROUP_FILES = { "Core.lua", "Keystone.lua", "Status.lua", "Posts.lua", "GroupFinder.lua", "Chat.lua",
-                      "UI/Common.lua", "UI/Groups.lua", "UI/Free.lua", "UI/Chat.lua", "UI/Keys.lua" }
+                      "Whispers.lua", "UI/Common.lua", "UI/Groups.lua", "UI/Free.lua", "UI/Chat.lua",
+                      "UI/Whispers.lua", "UI/Keys.lua" }
 
 local function newClient(guid, name, class, specRole)
     local frames = {}
@@ -159,7 +160,7 @@ local function newClient(guid, name, class, specRole)
     -- Everything about this player's game the tests poke at.
     local st = {
         group = {}, leader = true, blocked = false, key = { map = 0, level = 0 }, class = class, specRole = specRole,
-        invites = {}, chat = {}, opened = {}, finder = {}, tip = {}, whispers = {},
+        invites = {}, chat = {}, opened = {}, finder = {}, tip = {}, whispers = {}, frames = {}, players = {},
         lfg = { listed = false, activity = 1, apps = {}, invited = {}, declined = {}, results = {}, order = {},
                 counts = {}, players = {}, appStatus = {}, applied = {}, searches = {} },
     }
@@ -173,11 +174,20 @@ local function newClient(guid, name, class, specRole)
         end
     end
     -- Frames listen for events and take any other call (the UI needs that).
-    env.CreateFrame = function()
+    -- A named one (a window of its own) also knows whether it's showing,
+    -- and is kept in st.frames by that name.
+    env.CreateFrame = function(_, fname)
         local f = setmetatable({ events = {}, scripts = {} }, MockMT)
         rawset(f, "RegisterEvent", function(self, e) self.events[e] = true end)
         rawset(f, "UnregisterEvent", function(self, e) self.events[e] = nil end)
         rawset(f, "SetScript", function(self, k, fn) self.scripts[k] = fn end)
+        if type(fname) == "string" then
+            rawset(f, "shown", true)
+            rawset(f, "Show", function(self) self.shown = true end)
+            rawset(f, "Hide", function(self) self.shown = false end)
+            rawset(f, "IsShown", function(self) return self.shown end)
+            st.frames[fname] = f
+        end
         table.insert(frames, f)
         return f
     end
@@ -214,7 +224,12 @@ local function newClient(guid, name, class, specRole)
     env.UnitLevel = function() return 90 end
     env.GetServerTime = function() return BASE + math.floor(T) end
     env.GetTime = function() return T end
-    env.InCombatLockdown = function() return false end
+    env.InCombatLockdown = function() return st.combat or false end
+    -- Players the game knows by GUID: st.players[guid] = "MAGE".
+    env.GetPlayerInfoByGUID = function(g)
+        local class = st.players[g]
+        if class then return class, class end
+    end
     env.IsInInstance = function() if st.blocked then return true, "party" end return false, "none" end
     env.IsInRaid = function() return st.raid or false end
     env.GetInstanceInfo = function() return "Town", "none", 0, "" end
@@ -673,6 +688,169 @@ if FOREVER then
     C.env.GetChannelList = function() return 1, "General", false end
     check(C.G:ChatPostChannel() == nil and not C.G:SendChatPost(), "no LookingForGroup or World: pick a channel")
     C.env.GetChannelList = nil
+
+    print("-- whispers: read for a level, a class and a role")
+    local AG = A.G
+    local function reads(t) local x = AG.ReadWhisper(t) return tostring(x.level) .. "/" .. tostring(x.class) .. "/" .. tostring(x.role) end
+    check(reads("Hi! 58 Mage DPS here for Stratholme. Invite please!") == "58/MAGE/D", "the Apply line: level, class and role")
+    check(reads("lvl 60 btw") == "60/nil/nil" and reads("lvl60 pally tank") == "60/PALADIN/T", "lvl 60, and lvl60 run together")
+    check(reads("warrior 57, can tank") == "57/WARRIOR/T" and reads("55") == "55/nil/nil", "a number beside a class, or alone")
+    check(reads("can I bring 2 friends?") == "nil/nil/nil" and reads("we have 2 dps") == "nil/nil/D", "a count isn't a level")
+    check(reads("room for 1 more at 40?") == "nil/nil/nil" and reads("level 99 mage") == "nil/MAGE/nil", "nor a stray number, nor one past the cap")
+    check(table.concat(AG.WrapText("one two three four", 9), "|") == "one two|three|four", "long text is cut at spaces")
+    check(table.concat(AG.WrapText("abcdefghij kl", 4), "|") == "abcd|efgh|ij|kl" and #AG.WrapText("", 9) == 1, "...and a word longer than a line is cut too")
+
+    print("-- whispers while listed")
+    local win
+    local function tell(text, who, guid) A.fire("CHAT_MSG_WHISPER", text, who, "", "", who, "", 0, 0, "", 0, 1, guid) end
+    local function replied(text, who) A.fire("CHAT_MSG_WHISPER_INFORM", text, who, "", "", who, "", 0, 0, "", 0, 1, nil) end
+    local function person(short)
+        for _, r in ipairs((AG:WhisperRows())) do
+            if not r.line and r.short == short then return r end
+        end
+    end
+    local function people()   -- "Name:level" in the window's order
+        local t = {}
+        for _, r in ipairs((AG:WhisperRows())) do
+            if not r.line then t[#t + 1] = r.short .. ":" .. tostring(r.level or "?") end
+        end
+        return table.concat(t, ",")
+    end
+    local function lines(short)
+        local t = {}
+        for _, r in ipairs((AG:WhisperRows())) do
+            if r.line and r.p.short == short then t[#t + 1] = (r.mine and "me:" or "") .. r.line end
+        end
+        return t
+    end
+    A.st.players = { ["Player-1-0010"] = "MAGE", ["Player-1-0011"] = "WARRIOR", ["Player-1-0012"] = "MAGE",
+                     ["Player-1-0013"] = "PRIEST", ["Player-1-0014"] = "MAGE" }
+    tell("inv pls", "Early Bird", "Player-1-0010")
+    check(people() == "" and not A.st.frames.PandyGuildGroupsWhispers, "not listed: a whisper is only a whisper")
+    A.st.lfg.activity, A.st.lfg.listed = 1, true
+    A.fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    run(10)
+    check(AG:WhispersOn(), "listed and leading: whispers are collected")
+    tell("Hi! 58 Mage DPS here for Stratholme. Invite please!", "Maku Stormblade", "Player-1-0010")
+    win = A.st.frames.PandyGuildGroupsWhispers
+    check(win and win.shown == true, "the window opens for the first whisper")
+    run(1)
+    tell("inv", "Totems Reddeath-" .. REALM, "Player-1-0011")
+    run(1)
+    tell("60 mage lf inv", "Ann Other", "Player-1-0012")
+    run(1)
+    tell("can i come? healer", "Zed Last", "Player-1-0013")
+    run(1)
+    tell("lvl 60 btw", "Totems Reddeath", "Player-1-0011")
+    run(1)
+    tell("60 mage here too", "Bea Late", "Player-1-0014")
+    print("  " .. people())
+    check(people() == "Ann Other:60,Bea Late:60,Maku Stormblade:58,Zed Last:?,Totems Reddeath:60",
+        "one row each: by class, then level, then who whispered first")
+    local n, unread = AG:WhisperCount()
+    check(n == 5 and unread == 5, "five people, none read yet")
+    check(person("Totems Reddeath") and #person("Totems Reddeath").msgs == 2, "with or without the realm, it's the same person")
+    check(person("Zed Last").role == "H" and person("Zed Last").class == "PRIEST" and person("Maku Stormblade").role == "D",
+        "the class is the game's; the role is what they said")
+    A.fire("CHAT_MSG_PARTY", "pull", "Some Guy", "", "", "Some Guy", "", 0, 0, "", 0, 1, "Player-1-0020")
+    A.fire("CHAT_MSG_SAY", "hello there", "Some Guy", "", "", "Some Guy", "", 0, 0, "", 0, 1, "Player-1-0020")
+    tell("note to self", "Nattypandy-" .. REALM, gid(10))
+    check((AG:WhisperCount()) == 5, "party chat, say and my own whisper to myself aren't collected")
+
+    print("-- whispers: opening a person")
+    local maku = person("Maku Stormblade")
+    tell("I can also bring my friend the warrior if you still need a tank for this run, he is level 59 and geared", "Maku Stormblade", "Player-1-0010")
+    AG:WhisperToggle(maku.key)
+    local ls = lines("Maku Stormblade")
+    check(#ls == 3 and ls[1]:find("^Hi! 58 Mage") and #ls[2] <= 60 and #ls[3] <= 60, "their whispers show under them, a long one over two rows")
+    check(maku.unread == 0 and select(2, AG:WhisperCount()) == 4, "opening reads them")
+    check(maku.level == 58, "the level they gave stays, whatever a later whisper mentions")
+    replied("sure, one sec", "Maku Stormblade")
+    replied("hello", "Some Stranger")
+    ls = lines("Maku Stormblade")
+    check(ls[#ls] == "me:You: sure, one sec" and (AG:WhisperCount()) == 5, "my reply goes under them; a whisper to anyone else isn't kept")
+    AG:WhisperToggle(maku.key)
+    check(#lines("Maku Stormblade") == 0, "a second click closes them")
+
+    print("-- whispers: the window")
+    win:Hide()
+    tell("?", "Zed Last", "Player-1-0013")
+    check(win.shown == false, "closed, it stays closed for someone already in it")
+    A.st.combat = true
+    tell("room for a priest?", "Funkyshade-" .. REALM, gid(22))
+    check(win.shown == false, "in combat it waits")
+    A.st.combat = false
+    A.fire("PLAYER_REGEN_ENABLED")
+    check(win.shown == true, "...and opens when the fight ends")
+    local funky = person("Funkyshade")
+    check(funky and funky.rec ~= nil and funky.class == "PRIEST" and funky.level == 90, "a guildie's class and level come from the roster")
+    win:Hide()
+    AG.setOpt("whisperOpen", false)
+    tell("inv me", "New Face", "Player-1-0030")
+    check(win.shown == false and person("New Face"), "unticked, someone new is listed but it stays closed")
+    AG.UI.ToggleWhispers()
+    check(win.shown == true, "/pgg whispers opens it by hand")
+    AG.setOpt("whisperOpen", true)
+
+    print("-- whispers: invite, reply, dismiss")
+    local invited, whisperedTo
+    A.PGM.UI.Invite = function(_, rec) invited = rec.short end
+    A.PGM.UI.Whisper = function(_, rec) whisperedTo = rec.short end
+    check(AG:WhisperInvite(person("Ann Other").key) and invited == "Ann Other" and person("Ann Other").invited ~= nil,
+        "Invite invites by the name the game's commands take")
+    check(AG:WhisperReply(person("Bea Late").key) and whisperedTo == "Bea Late", "Reply opens a whisper to them")
+    AG:WhisperDismiss(person("New Face").key)
+    check(not person("New Face"), "dismissed, they're off the list")
+    A.st.group = { { name = "Ann Other-" .. REALM, class = "MAGE" } }
+    A.fire("GROUP_ROSTER_UPDATE")
+    check(not person("Ann Other"), "someone who joins the group comes off it")
+    tell("ty for inv", "Ann Other", "Player-1-0012")
+    check(not person("Ann Other"), "...and a whisper from a group member isn't collected")
+
+    print("-- whispers: a level from /who")
+    A.env.WHO_LIST_FORMAT = "|Hplayer:%s|h[%s]|h: Level %d %s %s - %s"
+    A.env.WHO_LIST_GUILD_FORMAT = "|Hplayer:%s|h[%s]|h: Level %d %s %s <%s> - %s"
+    A.fire("CHAT_MSG_SYSTEM", "|Hplayer:Zed Last|h[Zed Last]|h: Level 57 Human Priest - Stormwind City")
+    check(person("Zed Last").level == 57, "a who line in chat fills in a level nobody said")
+    A.fire("CHAT_MSG_SYSTEM", "|Hplayer:Totems Reddeath|h[Totems Reddeath]|h: Level 59 Orc Warrior <Some Guild> - Orgrimmar")
+    check(person("Totems Reddeath").level == 60, "...but not over one they said themselves")
+    A.fire("CHAT_MSG_SYSTEM", "|Hplayer:Zed Last|h[Zed Last]|h has come online.")
+    check(person("Zed Last").level == 57, "any other system line is left alone")
+    AG:WhisperDismiss(person("Zed Last").key)
+    tell("still room?", "Zed Last", nil)
+    A.env.C_FriendList = {
+        GetNumWhoResults = function() return 1 end,
+        GetWhoInfo = function() return { fullName = "Zed Last", level = 56, filename = "PRIEST" } end,
+    }
+    A.fire("WHO_LIST_UPDATE")
+    check(person("Zed Last").level == 56 and person("Zed Last").class == "PRIEST", "the Who window's list does the same, and the class too")
+
+    print("-- whispers: not mine to fill")
+    A.st.leader = false
+    check(not AG:WhispersOn(), "someone else leads: theirs to handle")
+    tell("inv", "Another One", "Player-1-0040")
+    tell("me again", "Bea Late", "Player-1-0014")
+    check(not person("Another One") and #person("Bea Late").msgs == 2, "nobody new is added; someone already here still is")
+    A.st.leader = true
+    A.st.group = {}
+    A.fire("GROUP_ROSTER_UPDATE")
+    A.st.lfg.listed = false
+    A.fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    run(10)
+    tell("inv", "Another One", "Player-1-0040")
+    check(not AG:WhispersOn() and not person("Another One"), "delisted: nobody new")
+    run(31 * 60, 5)
+    check((AG:WhisperCount()) == 0, "half an hour after the last word, a row goes by itself")
+    tell("hi", "Bea Late", "Player-1-0014")
+    check((AG:WhisperCount()) == 0, "...and isn't back until I'm listed again")
+    A.st.lfg.listed = true
+    tell("hi", "Bea Late", "Player-1-0014")
+    tell("hi", "Maku Stormblade", "Player-1-0010")
+    AG:WhisperClear()
+    check((AG:WhisperCount()) == 0, "Clear empties the list")
+    A.st.lfg.listed = false
+    A.fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    run(10)
 
     print("-- every page and view draws")
     for _, cl in ipairs({ A, B, C }) do

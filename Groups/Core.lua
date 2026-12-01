@@ -123,6 +123,10 @@ local DEFAULTS = {
     -- What Apply whispers to a group's leader (WoW Forever, which has no
     -- applications). Empty means G.APPLY_WHISPER.
     applyWhisper = "Hi! {level} {class} {role} here for {what}. Invite please!",
+    -- The Whispers window (WoW Forever): open it by itself when someone
+    -- new whispers while my group is listed. whisperPos is where it was
+    -- dragged to.
+    whisperOpen = true,
     -- LFG chat's filters (WoW Forever only).
     -- post and channel: the saved line to send, and the channel's name.
     chat = { dungeons = true, raids = true, other = true, trade = true, lfg = true, fits = false,
@@ -748,6 +752,8 @@ SlashCmdList.PANDYGUILDGROUPS = function(input)
         PGM.Print("WoW Forever has no Mythic+ keystones.")
     elseif cmd == "keys" or cmd == "key" then
         PGM.UI:Show("keys")
+    elseif (cmd == "whispers" or cmd == "whisper" or cmd == "w") and G.UI.ToggleWhispers then
+        G.UI.ToggleWhispers()
     elseif cmd == "close" and G.CloseMine then
         G:CloseMine("c")
     elseif cmd == "tell" or cmd == "announce" then
@@ -761,6 +767,7 @@ SlashCmdList.PANDYGUILDGROUPS = function(input)
         PGM.Print("  /pgg mine | post - your group, or the post form")
         PGM.Print("  /pgg free - who's free")
         if not PGM.IS_FOREVER then PGM.Print("  /pgg keys - everyone's keystone") end
+        if G.UI.ToggleWhispers then PGM.Print("  /pgg whispers - who's whispered about your listed group") end
         PGM.Print("  /pgg close - close your post")
         PGM.Print("  /pgg tell - tell guild chat about your group")
         if not PGM.IS_FOREVER then PGM.Print("  /pgg list - list your keystone in the Group Finder") end

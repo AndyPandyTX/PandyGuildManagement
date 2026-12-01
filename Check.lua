@@ -137,7 +137,8 @@ local function groupFinder(out)
         "C_LFGList.GetSearchResultMemberInfo", "C_LFGList.GetActiveEntryInfo", "C_LFGList.HasActiveEntryInfo",
         "C_LFGList.RemoveListing", "C_LFGList.GetApplicationInfo", "C_PartyInfo.InviteUnit", "InviteUnit",
         "C_PartyInfo.ConvertToRaid", "ConvertToRaid", "C_ChatInfo.SendChatMessage", "SendChatMessage", "C_ChatInfo.SendAddonMessage",
-        "ChatFrame_SendTell", "ChatFrameUtil.SendTell", "C_FriendList.SendWho",
+        "ChatFrame_SendTell", "ChatFrameUtil.SendTell", "C_FriendList.SendWho", "C_FriendList.GetWhoInfo",
+        "C_FriendList.GetNumWhoResults", "GetPlayerInfoByGUID", "WHO_LIST_FORMAT", "WHO_LIST_GUILD_FORMAT",
     })
     local ok, res = pcall(searchResults)
     out.results = ok and res or ("error: " .. tostring(res))
@@ -171,7 +172,8 @@ local function groupFinder(out)
     for _, e in ipairs({ "LFG_LIST_ACTIVE_ENTRY_UPDATE", "LFG_LIST_SEARCH_RESULTS_RECEIVED",
             "LFG_LIST_SEARCH_RESULT_UPDATED", "LFG_LIST_APPLICATION_STATUS_UPDATED", "LFG_LIST_APPLICANT_LIST_UPDATED",
             "LFG_LIST_APPLICANT_UPDATED", "CHALLENGE_MODE_COMPLETED", "PLAYER_SPECIALIZATION_CHANGED",
-            "GUILD_RECIPE_KNOWN_BY_MEMBERS", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE" }) do
+            "GUILD_RECIPE_KNOWN_BY_MEMBERS", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
+            "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "WHO_LIST_UPDATE" }) do
         if valid then events[e] = valid(e) and true or false else events[e] = "unknown" end
     end
     out.events = events
