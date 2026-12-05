@@ -9,7 +9,8 @@ local UI = PGM.UI
 local W = UI.W
 
 -- picked: the note showing. editing: its id, "new", or nil.
-local state = { picked = nil, editing = nil }
+-- quiet: the editor's "Don't notify", for this save only.
+local state = { picked = nil, editing = nil, quiet = false }
 
 StaticPopupDialogs.PANDYGUILD_DELETE_NOTE = {
     text = "Delete the note \"%s\" for everyone?",
@@ -42,7 +43,8 @@ end
 
 local function noteUpdate(r, note)
     r.note = note
-    r.title:SetText(note.title)
+    -- Unread: added or changed since you last looked.
+    r.title:SetText(PGM:NoteUnread(note.id) and (PGM.Hex(C.jade) .. "* |r" .. note.title) or note.title)
     r.sel:SetShown(note.id == state.picked)
 end
 
@@ -134,6 +136,11 @@ local function build(p)
         state.editing = nil
         UI:Refresh()
     end)
+    p.quiet = W.Check(card, "Don't notify", function() return state.quiet end,
+        function(on) state.quiet = on and true or false end)
+    p.quiet:SetWidth(120)
+    p.quiet:SetPoint("TOPLEFT", 130, -11)
+    p.quiet.tip = "For a small fix. Otherwise everyone with the addon is told in chat that this note was added or changed, and it's marked unread for them."
     p.titleBox = W.EditBox(card, 10, 22, "Title, such as Raid mats")
     p.titleBox:SetPoint("TOPLEFT", 14, -40)
     p.titleBox:SetPoint("RIGHT", card, "RIGHT", -12, 0)
@@ -152,7 +159,7 @@ local function build(p)
     end)
     p.save:SetScript("OnClick", function()
         local id, why = PGM:SaveNote(state.editing ~= "new" and state.editing or nil,
-            p.titleBox:GetText(), p.area.edit:GetText())
+            p.titleBox:GetText(), p.area.edit:GetText(), state.quiet)
         if not id then
             p.why:SetText(why or "")
             return
@@ -165,7 +172,7 @@ local function build(p)
 end
 
 local function showEditing(p, on)
-    for _, f in ipairs({ p.save, p.cancel, p.titleBox, p.area, p.count, p.why }) do f:SetShown(on) end
+    for _, f in ipairs({ p.save, p.cancel, p.titleBox, p.area, p.count, p.why, p.quiet }) do f:SetShown(on) end
 end
 
 local function refresh(p)
@@ -196,6 +203,8 @@ local function refresh(p)
             p.titleBox:SetText(note and note.title or "")
             p.area.edit:SetText(note and note.text or "")
             p.why:SetText("")
+            state.quiet = false
+            p.quiet:Sync()
             if not note then p.titleBox:SetFocus() end
         end
         card.title:SetText(state.editing == "new" and "New note" or "Edit note")
@@ -212,6 +221,7 @@ local function refresh(p)
     local note = state.picked and PGM:NoteById(state.picked)
     card:SetShown(note ~= nil)
     if not note then return end
+    PGM:MarkNoteRead(note.id)   -- it's on screen
     card.title:SetText(note.title)
     card.sub:SetText(whoWhen(note))
     p.body:SetText(note.text ~= "" and note.text or (PGM.Hex(C.text3) .. "Nothing written yet.|r"))

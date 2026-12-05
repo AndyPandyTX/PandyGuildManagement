@@ -529,6 +529,35 @@ do
     run(3)
     check(note(C, "Raid rules") == nil, "a deleted note stays deleted")
     check(A.g.notes[gid(3)] == "Owes me a flask", "the private note is untouched by all of it")
+    -- Told in chat (to yourself only), and unread until it's looked at.
+    -- (The notes C was sent before this are unread too: read them first.)
+    check(C.PGM:UnreadNotes() > 0, "notes that came in a catch-up are unread")
+    for _, n in ipairs(C.PGM:Notes()) do C.PGM:MarkNoteRead(n.id) end
+    C.chat, A.chat = "", ""
+    local id3 = A.PGM:SaveNote(nil, "Raid times", "Wed and Thu.")
+    run(20)
+    check(C.chat:find("Guild note added: Raid times (by Nattypandy)", 1, true) ~= nil, "a new note is told in chat: " .. C.chat)
+    check(C.PGM:NoteUnread(id3) and select(2, C.PGM:UnreadNotes())[1] == "Raid times", "...and is unread")
+    check(not A.PGM:NoteUnread(id3) and not A.chat:find("Guild note", 1, true), "...but not to whoever wrote it")
+    check(C.PGM:MarkNoteRead(id3) and not C.PGM:NoteUnread(id3) and C.PGM:UnreadNotes() == 0, "looking at it reads it")
+    C.chat = ""
+    A.PGM:SaveNote(id3, "Raid times", "Wed and Thurs.", true)
+    run(20)
+    check(note(C, "Raid times").text == "Wed and Thurs." and not C.PGM:NoteUnread(id3)
+        and not C.chat:find("Guild note", 1, true), "a Don't notify save arrives without a word")
+    A.PGM:SaveNote(id3, "Raid times", "Wed, Thu and Sun.")
+    run(20)
+    check(C.chat:find("Guild note updated: Raid times", 1, true) ~= nil and C.PGM:NoteUnread(id3), "the next ordinary edit is told again")
+    C.PGM.opt("announce").note = false
+    C.PGM:MarkNoteRead(id3)
+    C.chat = ""
+    A.PGM:SaveNote(id3, "Raid times", "Wed, Thu, Sun.")
+    run(20)
+    check(not C.chat:find("Guild note", 1, true) and C.PGM:NoteUnread(id3), "with the setting off: no chat line, still marked unread")
+    C.PGM.opt("announce").note = nil
+    A.PGM:DeleteNote(id3)
+    run(10)
+    check(C.PGM:UnreadNotes() == 0, "a deleted note isn't left unread")
     -- The Notes page, drawn with stand-ins that keep text and click
     -- handlers: an officer adds, edits and deletes; a member only reads.
     local function notesPage(c)
@@ -2391,7 +2420,8 @@ do
     check(natty and natty.chars[1].guid == gid(25), "...their main first")
     check(natty and not natty.outdated and natty.v ~= "0.1.0", "...on their newest version, not the old alt's")
     local rows = 0
-    for _ in pairs(g.users) do rows = rows + 1 end
+    -- (Someone who has left the guild can still have a row here.)
+    for guid in pairs(g.users) do if g.members[guid] then rows = rows + 1 end end
     check(chars == rows and #players == rows - 1, "players count each person once, characters every one")
     g.users[gid(25)], g.users[gid(26)] = savedMain, saved
 

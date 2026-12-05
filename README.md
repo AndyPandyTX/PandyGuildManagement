@@ -143,6 +143,13 @@ see New note, Edit and Delete. Up to 20 notes, each with a title and about
 2,000 characters. Each note shows who last changed it and when. An officer's
 change reaches everyone online within seconds, and anyone who was offline gets
 it in their catch-up when they log in.
+- **You're told when one changes:** a line in your own chat ("Guild note
+  updated: Raid rules (by Pads)"), and at login for anything that changed
+  while you were away. Never in guild chat. Settings turns the line off.
+- **Unread notes are marked** in the list and counted on the Notes tab
+  until you open them.
+- **Don't notify**, beside Save, is for a small fix: it saves without the
+  chat line or the unread mark.
 
 **Raid Teams.** Run as many teams as you like:
 - Each team has a name, a schedule note and a roster.

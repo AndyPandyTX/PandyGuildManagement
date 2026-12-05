@@ -72,6 +72,8 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Notes for the whole guild, such as who brings which flasks, food and raid mats
 - Everyone with the addon can read them; officers add, change and delete them
 - Shows who last changed each note, and when
+- Tells you in your own chat when a note is added or changed, also at login, and marks it unread until you open it
+- Officers can save a small fix without notifying anyone
 
 **Member profiles**
 - Join date, M+ score, raid progress (with RaiderIO installed), professions, teams, notes and their characters

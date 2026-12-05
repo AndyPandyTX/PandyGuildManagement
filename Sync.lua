@@ -635,10 +635,15 @@ end
 local function sendNote(id, e)
     local function line(v) return (clean(v):gsub("\n", " ")) end
     local whole = line(e.by or "") .. "\n" .. line(e.title or "") .. "\n" .. clean(e.text)
-    local head = #table.concat({ "1n", id, e.u or 0, NOTE_PIECES, NOTE_PIECES, "" }, SEP)
+    -- A last field, "q", on a note saved with Don't notify (older copies
+    -- ignore it: they don't tell of notes at all).
+    local head = #table.concat({ "1n", id, e.u or 0, NOTE_PIECES, NOTE_PIECES, "" }, SEP) + (e.q and #SEP + 1 or 0)
     local pieces = notePieces(whole, 250 - head)
     if #pieces > NOTE_PIECES then return end
-    for i, text in ipairs(pieces) do send("1n", id, e.u or 0, i, #pieces, text) end
+    for i, text in ipairs(pieces) do
+        if e.q then send("1n", id, e.u or 0, i, #pieces, text, "q")
+        else send("1n", id, e.u or 0, i, #pieces, text) end
+    end
 end
 
 function PGM:SyncNote(id)
@@ -1105,6 +1110,7 @@ function handlers.n(f)
         parts = { u = u, n = n, got = {}, count = 0 }
         noteParts[id] = parts
     end
+    if f[7] == "q" then parts.q = true end
     if parts.got[i] then return end
     parts.got[i] = f[6]
     parts.count = parts.count + 1
@@ -1112,8 +1118,11 @@ function handlers.n(f)
     noteParts[id] = nil
     local by, title, text = table.concat(parts.got, "", 1, n):match("^([^\n]*)\n([^\n]*)\n(.*)$")
     if not (title and title ~= "") then return end
+    local wasRead, isNew = true, false
+    if PGM.NoteWasRead then wasRead, isNew = PGM:NoteWasRead(id) end
     g.guildNotes[id] = { title = PGM.NoteCut(title, PGM.NOTE_TITLE_MAX), text = PGM.NoteCut(text, PGM.NOTE_TEXT_MAX),
-                    by = by ~= "" and by or nil, u = u }
+                    by = by ~= "" and by or nil, u = u, q = parts.q }
+    if PGM.NoteArrived then PGM:NoteArrived(id, wasRead, isNew) end
     applied(u)
     changed("NOTES")
 end

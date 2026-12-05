@@ -31,6 +31,130 @@ local function trim(s)
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- ============================================================
+-- READ AND UNREAD
+-- ============================================================
+-- Each copy remembers the version of each note it has shown: a newer one
+-- is unread. The first time (an upgrade), what's already here counts as
+-- read, so nobody is told about notes they've had for weeks.
+
+local function seen()
+    local g = PGM.GuildDB(true)
+    if not g then return nil end
+    if not g.noteSeen then
+        g.noteSeen = {}
+        for id, e in pairs(PGM.GuildNotes(g)) do g.noteSeen[id] = e.u or 0 end
+    end
+    return g.noteSeen
+end
+
+function PGM:NoteUnread(id)
+    local all, s = notes(), seen()
+    local e = all and id and all[id]
+    return (e and s and (e.u or 0) > (s[id] or 0)) and true or false
+end
+
+-- How many are unread, and their titles by name.
+function PGM:UnreadNotes()
+    local titles = {}
+    for id, e in pairs(notes() or {}) do
+        if PGM:NoteUnread(id) then titles[#titles + 1] = e.title or "?" end
+    end
+    table.sort(titles, function(a, b) return a:lower() < b:lower() end)
+    return #titles, titles
+end
+
+function PGM:MarkNoteRead(id)
+    local all, s = notes(), seen()
+    local e = all and id and all[id]
+    if not (e and s) or (s[id] or 0) >= (e.u or 0) then return false end
+    s[id] = e.u or 0
+    PGM:Fire("NOTES")
+    return true
+end
+
+-- Told in chat, to this player only (never guild chat), once a few have
+-- had time to arrive together: a catch-up at login brings them in a burst.
+local NOTICE_WAIT = 5
+local arrived, waiting, told = {}, false, false
+
+local function wantsNotice()
+    local opts = PGM.opt("announce")
+    return not (type(opts) == "table" and opts.note == false)
+end
+
+local function tell()
+    waiting = false
+    local all = notes() or {}
+    local added, changed, last = {}, {}, nil
+    for id, isNew in pairs(arrived) do
+        local e = all[id]
+        if e and PGM:NoteUnread(id) then
+            local list = isNew and added or changed
+            list[#list + 1] = e.title or "?"
+            last = e
+        end
+    end
+    arrived = {}
+    local n = #added + #changed
+    if n == 0 or not wantsNotice() then return end
+    told = true
+    local open = " |cff55d194/pgm notes|r"
+    if n == 1 then
+        PGM.Print(("Guild note %s: %s%s.%s"):format(#added == 1 and "added" or "updated", last.title or "?",
+            last.by and (" (by " .. last.by .. ")") or "", open))
+        return
+    end
+    local titles = {}
+    for _, t in ipairs(added) do titles[#titles + 1] = t end
+    for _, t in ipairs(changed) do titles[#titles + 1] = t end
+    table.sort(titles, function(a, b) return a:lower() < b:lower() end)
+    local more = #titles > 4 and (" +" .. (#titles - 4)) or ""
+    for i = #titles, 5, -1 do titles[i] = nil end
+    PGM.Print(("%d guild notes added or updated: %s%s.%s"):format(n, table.concat(titles, ", "), more, open))
+end
+
+-- Sync.lua, before it stores a note that came in: was the version we had
+-- read (or is there none)? Asked first, so the first-time baseline above
+-- doesn't swallow the newcomer.
+function PGM:NoteWasRead(id)
+    local all, s = notes(), seen()
+    local e = all and all[id]
+    if not e then return true, true end   -- read, and new
+    return (s and (s[id] or 0) >= (e.u or 0)) and true or false, false
+end
+
+-- ...and after: a note saved with "Don't notify" stays read if it was
+-- (a typo fix); anything else is unread, and told soon.
+function PGM:NoteArrived(id, wasRead, isNew)
+    local all, s = notes(), seen()
+    local e = all and all[id]
+    if not (e and s) then return end
+    if e.q then
+        if wasRead then s[id] = e.u or 0 end
+        return
+    end
+    arrived[id] = isNew and true or false
+    if not waiting then
+        waiting = true
+        C_Timer.After(NOTICE_WAIT, tell)
+    end
+end
+
+-- At login: anything still unread from before, once the catch-up has had
+-- its say (it tells of what it brings itself).
+PGM:On("LOGIN", function()
+    C_Timer.After(30, function()
+        if told or waiting or not wantsNotice() then return end
+        local n, titles = PGM:UnreadNotes()
+        if n == 0 then return end
+        local more = n > 4 and (" +" .. (n - 4)) or ""
+        for i = #titles, 5, -1 do titles[i] = nil end
+        PGM.Print(("%d guild note%s you haven't read: %s%s. |cff55d194/pgm notes|r"):format(
+            n, n == 1 and "" or "s", table.concat(titles, ", "), more))
+    end)
+end)
+
 -- The notes, by title: { id, title, text, by, u }.
 function PGM:Notes()
     local list = {}
@@ -52,8 +176,8 @@ function PGM:NoteById(id)
 end
 
 -- An officer's new note (id nil) or edit. Returns the note's id, or nil
--- and why not.
-function PGM:SaveNote(id, title, text)
+-- and why not. quiet: don't tell the guild it changed (a small fix).
+function PGM:SaveNote(id, title, text, quiet)
     if not PGM:CanEdit() then return nil, "Only officers can change the guild's notes." end
     local all = notes()
     if not all then return nil, "Not in a guild." end
@@ -72,6 +196,9 @@ function PGM:SaveNote(id, title, text)
     e.title, e.text = title, text
     e.by = PGM.Plain(UnitName("player")) or e.by
     e.u = PGM.Stamp(e.u)
+    e.q = quiet and true or nil
+    local s = seen()
+    if s then s[id] = e.u end   -- my own edit is read
     PGM:SyncNote(id)
     PGM:Fire("NOTES")
     return id

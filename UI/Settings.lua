@@ -70,10 +70,14 @@ local function build(p)
         { "rank", "is promoted or demoted" },
         { "maxLevel", "reaches max level" },
         { "rename", "changes their name" },
+        { "note", "adds or changes a guild note", true },   -- on unless turned off
     }
     y = y - 26
     for _, o in ipairs(options) do
-        local cb = W.Check(p, o[2], function() return announce[o[1]] end, function(v) announce[o[1]] = v end)
+        local cb = W.Check(p, o[2], function()
+            if o[3] then return announce[o[1]] ~= false end
+            return announce[o[1]]
+        end, function(v) announce[o[1]] = v and true or false end)
         cb:SetPoint("TOPLEFT", 4, y)
         y = y - 22
     end

@@ -146,8 +146,14 @@ local function navTab(parent, id, label, iconPath)
             self.fs:SetText(self.icon and "" or label:sub(1, 1))
         else
             self.fs:SetPoint("LEFT", self.icon and 34 or 12, 0)
-            self.fs:SetText(label)
+            self.fs:SetText(label .. (self.suffix or ""))
         end
+    end
+    -- A count after the label, such as unread notes.
+    function b:SetSuffix(text)
+        if text == self.suffix then return end
+        self.suffix = text
+        if not self.collapsed then self.fs:SetText(label .. (text or "")) end
     end
     b:SetScript("OnEnter", function(s)
         if not s.collapsed then return end
@@ -508,6 +514,7 @@ end
 
 function UI:Show(id)
     local f = self:Create()
+    if UI.NotesCount then UI.NotesCount() end
     id = (id and self.tabs[id]) and id or self.current or "overview"
     -- A hidden page (the group finder, switched off) has no button, and
     -- isn't opened: the overview is.
@@ -612,7 +619,18 @@ PGM:On("TEAMS", queueRefresh)
 PGM:On("SYNC", queueRefresh)
 PGM:On("ACTIVITY", queueRefresh)
 PGM:On("LOG", queueRefresh)
-PGM:On("NOTES", queueRefresh)
+-- Unread guild notes, counted on the Notes tab.
+local function notesCount()
+    local b = UI.frame and UI.frame.navButtons and UI.frame.navButtons.notes
+    if not (b and b.SetSuffix and PGM.UnreadNotes) then return end
+    local n = PGM:UnreadNotes()
+    b:SetSuffix(n > 0 and (PGM.Hex(C.jade) .. "  " .. n .. " new|r") or nil)
+end
+UI.NotesCount = notesCount
+PGM:On("NOTES", function()
+    notesCount()
+    queueRefresh()
+end)
 
 -- UI-only messages (window moved, and so on).
 local uiListeners = {}
