@@ -82,7 +82,8 @@ never loses it.
 - Filter to Everyone, Max level or Active 30d, and to Mains only. Export everything as CSV.
 
 **Roster.** A searchable, sortable list. Search covers name, rank, zone,
-notes, class, race and profession. Filters for online, max level, mains only
+notes (yours too), class, race, profession and raid team. `/pgm <name>` opens
+a member's profile from chat. Filters for online, max level, mains only
 and away 30d+. It shows alts, M+ score and raid attendance; hover a row for
 professions and raid teams. Click someone to open their profile; right-click
 to whisper or invite. **Export CSV** copies what the search, filters and sort

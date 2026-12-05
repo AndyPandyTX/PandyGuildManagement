@@ -174,11 +174,18 @@ local function updateRow(r, p)
 end
 
 local function build(p)
+    -- The period and Mains only are remembered between sessions.
+    local days, mains = PGM.opt("activityDays"), PGM.opt("activityMains")
+    for _, per in ipairs(PERIODS) do
+        if per[1] == days then state.days = days end
+    end
+    if mains ~= nil then state.mains = mains and true or false end
     p.chips = {}
     local prev
     for _, per in ipairs(PERIODS) do
         local chip = W.Chip(p, per[2], function()
             state.days = per[1]
+            PGM.setOpt("activityDays", state.days)
             p.list.offset = 0
             UI:Refresh()
         end)
@@ -189,6 +196,7 @@ local function build(p)
     end
     p.mains = W.Chip(p, "Mains only", function()
         state.mains = not state.mains
+        PGM.setOpt("activityMains", state.mains)
         UI:Refresh()
     end)
     p.mains:SetPoint("LEFT", prev, "RIGHT", 16, 0)

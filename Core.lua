@@ -490,10 +490,13 @@ SlashCmdList.PANDYGUILD = function(input)
     elseif cmd == "debug" then
         PandyGuildDB.debug = not PandyGuildDB.debug
         PGM.Print("Debug", PandyGuildDB.debug and "on" or "off")
+    elseif PGM.FindMember and PGM:FindMember(cmd) then
+        PGM.UI:OpenProfile(PGM:FindMember(cmd))   -- /pgm <a member's name>
     else
         PGM.Print("v" .. PGM.VERSION .. " commands:")
         PGM.Print("  /pgm - open or close the window")
-        PGM.Print("  /pgm overview | roster | professions | teams | log | raids | settings - open a page")
+        PGM.Print("  /pgm overview | roster | activity | professions | teams | raids | log | notes | bulk | users | settings - open a page")
+        PGM.Print("  /pgm <name> - open a guild member's profile")
         PGM.Print("  /pgm export - the whole roster as CSV (the Roster page exports what it's showing)")
         PGM.Print("  /pgm scan - refresh the roster now")
         PGM.Print("  /pgm minimap - show or hide the minimap button")

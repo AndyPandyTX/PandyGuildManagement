@@ -90,9 +90,9 @@ local function memberRow(list)
     r.name:SetPoint("LEFT", 6, 0)
     r.name:SetWidth(150)
     r.role = cellButton(r, 166, 60, function(s) PGM:CycleRole(state.selected, s:GetParent().it.guid) end)
-    r.role.tipText = "Click to change role"
+    r.role.tipText = "Click to change role (or right-click the row to pick one)"
     r.status = cellButton(r, 230, 56, function(s) PGM:CycleStatus(state.selected, s:GetParent().it.guid) end)
-    r.status.tipText = "Click: Core, Trial, Bench"
+    r.status.tipText = "Click: Core, Trial, Bench (or right-click the row to pick one)"
     r.seen = W.FS(r, 12, C.text2)
     r.seen:SetPoint("LEFT", 290, 0)
     r.seen:SetWidth(100)
@@ -111,7 +111,22 @@ local function memberRow(list)
                 { "Open profile", function() UI:OpenProfile(it.guid) end },
             }
             if PGM:CanEdit() then
+                -- Picked outright: clicking through the cell re-sorts the
+                -- list between clicks.
+                local roles, statuses = {}, {}
+                for _, role in ipairs(PGM.ROLES) do
+                    roles[#roles + 1] = { PGM.ROLE_LABEL[role],
+                        checked = function() return it.entry.role == role end,
+                        toggle = function() PGM:SetSpot(state.selected, it.guid, role) end }
+                end
+                for _, status in ipairs(PGM.STATUSES) do
+                    statuses[#statuses + 1] = { PGM.STATUS_LABEL[status],
+                        checked = function() return it.entry.status == status end,
+                        toggle = function() PGM:SetSpot(state.selected, it.guid, nil, status) end }
+                end
                 entries[#entries + 1] = { divider = true }
+                entries[#entries + 1] = { "Role", sub = roles }
+                entries[#entries + 1] = { "Status", sub = statuses }
                 entries[#entries + 1] = { "Remove from team", function() PGM:RemoveFromTeam(state.selected, it.guid) end }
             end
             W.Menu(s, it.rec.short, entries)
@@ -321,9 +336,13 @@ local function build(p)
     p.addBox:SetPoint("TOPLEFT", 0, -124)
     local function add()
         local t = selectedTeam()
-        local guid = t and PGM:FindMember(p.addBox:GetText())
+        local typed = strtrim(p.addBox:GetText() or "")
+        if not t or typed == "" then return end
+        -- Back in the box either way: the next name, or this one again.
+        p.addBox:SetFocus()
+        local guid = PGM:FindMember(typed)
         if not guid then
-            PGM.Print("No guild member called " .. (p.addBox:GetText() or "") .. ".")
+            PGM.Print("No guild member called " .. typed .. ".")
             return
         end
         if not PGM:AddToTeam(t.id, guid) then

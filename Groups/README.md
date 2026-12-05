@@ -207,7 +207,8 @@ those whispers are gathered in a small window of their own.
   (highest first), then who whispered first.
 - **Click a row** to open their whispers under it, with your replies.
   **Invite**, **Reply** and **x** (dismiss) sit on the row; right-click for
-  /who and a guildie's profile.
+  /who and a guildie's profile. Shift-click a row asks the game who they
+  are, ctrl-click invites. Inviting or answering someone marks them read.
 - **Class** is the game's. **Level** the game doesn't give for a whisper,
   so it's what they said ("60 mage", "lvl 58", or the Apply line above), a
   guildie's from the roster, or a /who answer (right-click, Who is this?).

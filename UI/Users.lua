@@ -80,8 +80,10 @@ end
 local function build(p)
     p.title = W.FS(p, 14, C.accent)
     p.title:SetPoint("TOPLEFT", 0, -2)
+    state.every = PGM.opt("usersEvery") and true or false   -- remembered
     p.every = W.Chip(p, "Every character", function()
         state.every = not state.every
+        PGM.setOpt("usersEvery", state.every)
         UI:Refresh()
     end)
     p.every:SetPoint("TOPRIGHT", 0, 0)

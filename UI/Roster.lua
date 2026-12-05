@@ -59,9 +59,13 @@ local function matches(it, q)
     local rec = it.rec
     -- A numeric loop, not ipairs: any of these can be nil and ipairs would
     -- stop at the first one.
+    -- (Your own note and their raid teams too: the row's tooltip shows both.)
+    local g = PGM.GuildDB()
+    local mine = g and g.notes and g.notes[it.guid]
     local fields = { rec.short, rec.rank, rec.zone, rec.note, rec.onote, PGM.ClassName(rec.class), it.mainName,
-        PGM.ProfText(rec), rec.race and (PGM.RaceInfo(rec.race)) }
-    for i = 1, 9 do
+        PGM.ProfText(rec), rec.race and (PGM.RaceInfo(rec.race)), type(mine) == "string" and mine or nil,
+        PGM.TeamsText and PGM:TeamsText(it.guid) or nil }
+    for i = 1, 11 do
         local field = fields[i]
         if field and field:lower():find(q, 1, true) then return true end
     end

@@ -111,7 +111,7 @@ local DEFAULTS = {
     openOn = { list = true, apply = true, browse = true },   -- see G.OPEN_ON
     looking = false,        -- "I'm up for a group"
     lookingKinds = { M = true, R = false, D = not PGM.IS_FOREVER, Q = false, O = false },
-    freeMaxOnly = true,
+    freeMaxOnly = not PGM.IS_FOREVER,   -- Forever: most of the guild is still levelling
     freeAddonOnly = false,
     keysSort = "level",
     keysReverse = false,

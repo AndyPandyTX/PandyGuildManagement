@@ -45,8 +45,10 @@ local function menu(owner, p)
     W.Menu(owner, p.short, entries)
 end
 
-local function nameText(p)
-    if p.rec then return G.WhoText(p.rec) end
+-- full: with a guildie's "alt of Main", for the tooltip. The row has room
+-- for the name alone (two words each, on WoW Forever).
+local function nameText(p, full)
+    if p.rec then return full and G.WhoText(p.rec) or PGM.ColorName(p.rec) end
     local c = p.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[p.class]
     return c and (PGM.Hex({ c.r, c.g, c.b }) .. p.short .. "|r") or p.short
 end
@@ -61,7 +63,7 @@ local function onEnter(r)
         GameTooltip:Show()
         return
     end
-    GameTooltip:SetText(nameText(it))
+    GameTooltip:SetText(nameText(it, true))
     local what = {}
     if it.level then what[#what + 1] = "Level " .. it.level end
     if it.className then what[#what + 1] = it.className end
@@ -76,6 +78,7 @@ local function onEnter(r)
         0.5, 0.52, 0.56)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click: " .. (it.open and "close" or "open") .. " their whispers.  Right-click: more.", 0.5, 0.52, 0.56, true)
+    GameTooltip:AddLine("Shift-click: who is this?  Ctrl-click: invite.", 0.5, 0.52, 0.56, true)
     GameTooltip:Show()
 end
 
@@ -128,7 +131,11 @@ local function buildRow(list)
     r:SetScript("OnClick", function(s, button)
         local it = s.it
         if not it or it.line then return end
-        if button == "RightButton" then menu(s, it) else G:WhisperToggle(it.key) end
+        -- The same modifier clicks as LFG Chat's rows.
+        if button == "RightButton" then menu(s, it)
+        elseif IsShiftKeyDown() then who(it)
+        elseif IsControlKeyDown() then G:WhisperInvite(it.key)
+        else G:WhisperToggle(it.key) end
     end)
     r.onEnter = onEnter
     return r

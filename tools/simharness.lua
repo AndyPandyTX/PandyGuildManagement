@@ -262,6 +262,12 @@ local t = A.PGM:CreateTeam("Team Valor")
 A.PGM:AddToTeam(t.id, gid(14))
 A.PGM:AddToTeam(t.id, gid(21))
 A.PGM:CycleRole(t.id, gid(21))          -- DPS -> TANK
+-- Straight to a role or status, from the row's menu: only a real change counts.
+check(A.PGM:SetSpot(t.id, gid(14), "HEALER", "bench") and t.members[gid(14)].role == "HEALER"
+    and t.members[gid(14)].status == "bench", "a role and status can be set outright")
+check(not A.PGM:SetSpot(t.id, gid(14), "HEALER") and not C.PGM:SetSpot(t.id, gid(14), "TANK"),
+    "...the same again is no change, and a member can't")
+A.PGM:SetSpot(t.id, gid(14), "DPS", "core")
 run(20)
 for _, cl in ipairs({ B, C, RL, GM }) do
     local tt = teamNamed(cl, "Team Valor")
@@ -2041,6 +2047,7 @@ do
         P.UI = UI
         A.env.CreateFrame = function() return Mock() end
         A.env.GameTooltip = Mock()
+        A.env.StaticPopupDialogs = A.env.StaticPopupDialogs or {}
         local fn, err = load(FILES["UI/Loot.lua"], "@UI/Loot.lua", "t", A.env)
         if not fn then error(err) end
         local ok, why = pcall(fn, "PandyGuildManagement", A.NS)
@@ -2170,6 +2177,7 @@ do
         end)
         check(ok, "sorting and date ranges work (" .. tostring(why) .. ")")
         check(#exported == 4 and exported[1]:sub(1, 7) == "PGMLOOT", "export from the page gives PGM text and CSV")
+        check(A.env.StaticPopupDialogs.PANDYGUILD_DELETE_LOOT ~= nil, "deleting an entry asks first")
         check(choices >= 20 and rows > 0, "...through " .. choices .. " menu choices, drawing " .. rows .. " rows")
         P.UI, A.env.CreateFrame, A.env.GameTooltip = realUI, realCreate, nil
     end

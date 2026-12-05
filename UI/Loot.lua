@@ -19,6 +19,15 @@ local state = {
     sort = { items = "date", players = "items" }, desc = { items = true, players = true },
 }
 
+-- Deleting is for good (a re-read or an import won't bring it back), so
+-- it asks first, as deleting a raid does.
+StaticPopupDialogs.PANDYGUILD_DELETE_LOOT = {
+    text = "Delete %s (%s) from loot history?\n\nIt won't come back from a re-read or an import.",
+    button1 = YES, button2 = NO,
+    OnAccept = function(_, rec) PGM:DeleteLoot(rec) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 local WHEN = { { "all", "All time" }, { "week", "This week" }, { "month", "Last 4 weeks" }, { "3m", "Last 3 months" } }
 local KIND = { { "raid", "Raids" }, { "mplus", "Mythic+" }, { "all", "Raids + M+" } }
 -- Raid difficulties, by label (Loot.lua's PGM.LootDiff): Normal, Heroic...
@@ -479,14 +488,28 @@ local function whoText(who, class)
     return PGM.ClassHex(class) .. (name or "?") .. tag .. "|r"
 end
 
-local function itemText(rec)
-    local link
+-- The item as a link the game can show, put in chat or try on; nil when
+-- it hasn't loaded.
+local function fullLink(rec)
     if C_Item and C_Item.GetItemInfo then
         local _, full = C_Item.GetItemInfo(rec.link)
-        link = full
+        if full then return full end
     end
-    if link then return link end
     if rec.link and rec.link:find("|H", 1, true) then return rec.link end
+end
+
+-- Shift-click links it in chat, ctrl-click tries it on: what an item
+-- does everywhere else in the game. True when the click was one of those.
+local function modifiedClick(rec)
+    if not (rec and (IsShiftKeyDown() or IsControlKeyDown())) then return false end
+    local link = fullLink(rec)
+    if link and HandleModifiedItemClick then HandleModifiedItemClick(link) end
+    return true
+end
+
+local function itemText(rec)
+    local link = fullLink(rec)
+    if link then return link end
     if C_Item and C_Item.RequestLoadItemDataByID and rec.id then pcall(C_Item.RequestLoadItemDataByID, rec.id) end
     return PGM.Hex(C.text3) .. "Item " .. (rec.id or "?") .. "|r"
 end
@@ -534,9 +557,11 @@ local function itemRow(list)
                 end }
             end
             entries[#entries + 1] = { divider = true }
-            entries[#entries + 1] = { "Delete this entry", function() PGM:DeleteLoot(rec) end }
+            entries[#entries + 1] = { "Delete this entry...", function()
+                StaticPopup_Show("PANDYGUILD_DELETE_LOOT", itemName(rec) or "this item", short or "?", rec)
+            end }
             W.Menu(s, itemName(rec) or "Loot", entries)
-        else
+        elseif not modifiedClick(rec) then
             state.search = short
             UI:Refresh()
         end
@@ -575,6 +600,7 @@ local function playerRow(list)
     r.last:SetPoint("RIGHT", -6, 0)
     r.onEnter = function(s) if s.it.last then showItemTip(s, s.it.last) end end
     r:SetScript("OnClick", function(s)
+        if modifiedClick(s.it.last) then return end
         state.view = "items"
         state.search = (s.it.rec and s.it.rec.short) or ((s.it.who or ""):match("^([^%-]+)") or "")
         UI:Refresh()
@@ -846,6 +872,17 @@ local function refresh(p)
     p.tokens:SetActive(state.itype == "token")
     p.alts:SetActive(state.altsAsMain)
     p.alts:SetShown(state.view == "players")
+
+    -- A different search, filter, view or sort: back to the top, as on
+    -- the Roster. (The same ones again, a new drop say, stay put.)
+    local showing = table.concat({ state.search, state.when, tostring(state.from), tostring(state.to), state.kind,
+        tostring(state.team), tostring(state.boss), tostring(state.diff), tostring(state.itype), tostring(state.how),
+        tostring(state.mine), state.view, tostring(state.altsAsMain), state.sort.items, tostring(state.desc.items),
+        state.sort.players, tostring(state.desc.players) }, "\1")
+    if p.showing ~= showing then
+        p.showing = showing
+        p.itemList.offset, p.playerList.offset = 0, 0
+    end
 
     p.itemHeader:Update()
     p.playerHeader:Update()

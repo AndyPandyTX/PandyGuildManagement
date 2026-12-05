@@ -796,9 +796,19 @@ if FOREVER then
     local invited, whisperedTo
     A.PGM.UI.Invite = function(_, rec) invited = rec.short end
     A.PGM.UI.Whisper = function(_, rec) whisperedTo = rec.short end
+    -- Dealt with is read: Invite, Reply or my own answer clears the count.
+    tell("still there?", "Ann Other", "Player-1-0012")
+    tell("hello?", "Bea Late", "Player-1-0014")
+    local annUnread, beaUnread = person("Ann Other").unread, person("Bea Late").unread
     check(AG:WhisperInvite(person("Ann Other").key) and invited == "Ann Other" and person("Ann Other").invited ~= nil,
         "Invite invites by the name the game's commands take")
     check(AG:WhisperReply(person("Bea Late").key) and whisperedTo == "Bea Late", "Reply opens a whisper to them")
+    check(annUnread > 0 and beaUnread > 0 and person("Ann Other").unread == 0 and person("Bea Late").unread == 0,
+        "...and either one marks their whispers read")
+    tell("one more", "Bea Late", "Player-1-0014")
+    local again = person("Bea Late").unread
+    AG:OnWhisperSent("on my way", "Bea Late")
+    check(again > 0 and person("Bea Late").unread == 0, "...as does answering them in chat")
     AG:WhisperDismiss(person("New Face").key)
     check(not person("New Face"), "dismissed, they're off the list")
     A.st.group = { { name = "Ann Other-" .. REALM, class = "MAGE" } }
@@ -829,8 +839,9 @@ if FOREVER then
     A.st.leader = false
     check(not AG:WhispersOn(), "someone else leads: theirs to handle")
     tell("inv", "Another One", "Player-1-0040")
+    local had = #person("Bea Late").msgs
     tell("me again", "Bea Late", "Player-1-0014")
-    check(not person("Another One") and #person("Bea Late").msgs == 2, "nobody new is added; someone already here still is")
+    check(not person("Another One") and #person("Bea Late").msgs == had + 1, "nobody new is added; someone already here still is")
     A.st.leader = true
     A.st.group = {}
     A.fire("GROUP_ROSTER_UPDATE")

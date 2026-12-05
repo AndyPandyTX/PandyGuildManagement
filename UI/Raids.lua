@@ -101,7 +101,9 @@ local function boardRow(list)
     r.bar:SetPoint("LEFT", 160, 0)
     r.bar:SetPoint("RIGHT", -6, 0)
     r.bar:EnableMouse(false) -- let clicks reach the row
-    r:SetScript("OnClick", function(s) UI:OpenProfile(s.it.guid) end)
+    r:SetScript("OnClick", function(s, button)
+        if button == "RightButton" then UI:MemberMenu(s, s.it.guid) else UI:OpenProfile(s.it.guid) end
+    end)
     return r
 end
 
@@ -132,6 +134,15 @@ local function build(p)
     local lt = W.FS(p, 13, C.accent)
     lt:SetPoint("TOPLEFT", 0, -78)
     lt:SetText("Raid nights")
+    -- Nights with no team, when there are teams to match them to (the
+    -- same button as on Raid Teams).
+    p.match = W.Button(p, "Match to teams", 110, 20)
+    p.match:SetPoint("TOPLEFT", 270, -75)
+    p.match.tip = "Tags raid nights that have no team yet to the team that was there (10 or more of its members)."
+    p.match:SetScript("OnClick", function()
+        local n = PGM:AutoAssignRaids()
+        PGM.Print(("Matched %d raid night%s to a team."):format(n, n == 1 and "" or "s"))
+    end)
     p.boardTitle = W.FS(p, 13, C.accent)
     p.boardTitle:SetPoint("TOPLEFT", 396, -78)
     p.boardTitle:SetPoint("TOPRIGHT", 0, -78)
@@ -205,6 +216,11 @@ local function refresh(p)
     end
 
     local all = PGM:RaidSessions()
+    local untagged = false
+    for _, s in ipairs(all) do
+        if not s.team then untagged = true break end
+    end
+    p.match:SetShown((untagged and #teams > 0 and PGM:CanEdit()) and true or false)
     local sessions = {}
     for _, s in ipairs(all) do
         if state.team == nil or (state.team == "none" and not s.team) or s.team == state.team then

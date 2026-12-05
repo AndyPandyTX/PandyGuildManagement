@@ -20,7 +20,8 @@ local COLS = {
 local ZONE_X, ZONE_W, STATE_X = 514, 122, 640
 if PGM.IS_FOREVER then
     ZONE_X, ZONE_W, STATE_X = 334, 250, 590
-    COLS = { { "Name", 6 }, { "Role", 214 }, { "ilvl", 284 }, { "Zone", ZONE_X }, { "State", STATE_X } }
+    -- ...and with everyone levelling, the level is what you're looking for.
+    COLS = { { "Name", 6 }, { "Lvl", 180 }, { "Role", 214 }, { "ilvl", 284 }, { "Zone", ZONE_X }, { "State", STATE_X } }
 end
 
 local function buildRow(list)
@@ -31,7 +32,9 @@ local function buildRow(list)
         fs:SetWidth(w)
         return fs
     end
-    r.name = cell(6, 204)
+    r.name = cell(6, PGM.IS_FOREVER and 170 or 204)
+    r.level = cell(180, 28, C.text2)
+    r.level:SetShown(PGM.IS_FOREVER and true or false)
     r.role = cell(214, 66)
     r.ilvl = cell(284, 46, C.text2)
     r.score = cell(334, 46)
@@ -52,6 +55,7 @@ local function updateRow(r, it)
     r.it = it
     local rec, st = it.rec, it.st
     r.name:SetText(G.WhoText(rec))
+    r.level:SetText(rec.level or "?")
     local roles = {}
     for l in ((st and st.role) or ""):gmatch("[THD]") do roles[#roles + 1] = G.RoleText(l) end
     r.role:SetText(table.concat(roles, " "))
@@ -123,7 +127,12 @@ local function refresh(p)
     p.addonOnly:SetActive(G.opt("freeAddonOnly") and true or false)
     p.maxOnly:SetActive(G.opt("freeMaxOnly") and true or false)
     p.list:SetData(list, true)
-    p.empty:SetText(#list == 0 and "Nobody else online matches." or "")
+    -- Empty with a filter on: say which, as the Keystones page does.
+    local on = {}
+    if G.opt("freeMaxOnly") then on[#on + 1] = "Max level" end
+    if G.opt("freeAddonOnly") then on[#on + 1] = "Has the module" end
+    p.empty:SetText(#list == 0 and ("Nobody else online matches."
+        .. (#on > 0 and (" Turn off " .. table.concat(on, " and ") .. " to see more.") or "")) or "")
 end
 
 UI:AddTab({ id = "free", label = "Who's Free", build = build, refresh = refresh, module = true, hidden = GU.Hidden,

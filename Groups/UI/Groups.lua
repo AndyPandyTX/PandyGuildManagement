@@ -193,6 +193,16 @@ local function buildForm(card)
     form.when:SetPoint("TOPLEFT", x, -284)
     form.when:SetMaxLetters(16)
 
+    -- Tab steps through the boxes (Shift back), Enter posts.
+    local boxes = { form.what, form.level, form.size, form.note, form.when }
+    for i, box in ipairs(boxes) do
+        box.onEnter = submit
+        box:SetScript("OnTabPressed", function()
+            local to = IsShiftKeyDown() and (i - 2) % #boxes + 1 or i % #boxes + 1
+            boxes[to]:SetFocus()
+        end)
+    end
+
     form.team = GU.Cycle(card, "Show to: ", teamChoices())
     form.team:SetPoint("TOPLEFT", x, -318)
     form.first = GU.Cycle(card, "Guild first: ", {
@@ -670,8 +680,10 @@ local function refreshMine()
     if not mineUI.announce:HasFocus() then mineUI.announce:SetText(G.opt("announce") or "") end
     local asks = G:Asks()
     mineUI.list:SetData(asks, true)
-    mineUI.empty:SetText(#asks == 0 and (p or listed) and
-        "Nobody yet. Group Finder applicants and guildies asking through the guild group finder show here, guildies first." or "")
+    -- Forever's Looking for Group has no applicants: strangers whisper.
+    mineUI.empty:SetText(#asks == 0 and (p or listed) and (GU.ToggleWhispers
+        and "Nobody yet. Guildies asking through the guild group finder show here. Whispers about your listing gather in the Whispers window (the button above)."
+        or "Nobody yet. Group Finder applicants and guildies asking through the guild group finder show here, guildies first.") or "")
 end
 
 -- ============================================================
@@ -817,6 +829,8 @@ local function boardRow(list)
     r.when:SetPoint("TOPRIGHT", -8, -6)
     r.when:SetWidth(104)
     r.action = W.Button(r, "", 98, 20)
+    -- Greyed, it still says why (see updateRow).
+    if r.action.SetMotionScriptsWhileDisabled then r.action:SetMotionScriptsWhileDisabled(true) end
     r.action:SetPoint("BOTTOMRIGHT", -6, 4)
     r.action:SetScript("OnClick", function(s) act(s:GetParent().row) end)
     r:SetScript("OnClick", function(s, button)
@@ -971,6 +985,17 @@ local function boardUpdate(r, row)
     local text, enabled = rowAction(row)
     r.action:SetLabel(text)
     r.action:SetEnabled(enabled)
+    -- My own scheduled group, greyed: say why.
+    r.action.tip = nil
+    if row.post and row.post.mine then
+        if enabled then
+            r.action.tip = "Invite everyone who signed up and is online."
+        elseif G:SignupsLeft(row.post) == 0 then
+            r.action.tip = "Nobody to invite: everyone who signed up is invited, in your group or offline. Hover the row to see who signed up."
+        else
+            r.action.tip = "Opens 30 minutes before the start."
+        end
+    end
     r.action:SetAlpha(enabled and 1 or 0.5)
     local good = text == "Invited" or text == "Joined" or text == "Signed up"
     r.action:SetAccent(text == "Cancel" and C.red or (good and C.jade or (enabled and C.accent or C.text3)))

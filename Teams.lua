@@ -181,6 +181,18 @@ local function nextOf(list, current)
     return list[1]
 end
 
+-- Straight to a role or a status (the row's right-click menu).
+function PGM:SetSpot(id, guid, role, status)
+    local t = PGM:TeamById(id)
+    local e = t and t.members[guid]
+    if not (e and canEdit()) then return false end
+    if (not role or e.role == role) and (not status or e.status == status) then return false end
+    e.role, e.status = role or e.role, status or e.status
+    share("SyncSpot", t, guid)
+    PGM:Fire("TEAMS")
+    return true
+end
+
 function PGM:CycleRole(id, guid)
     local t = PGM:TeamById(id)
     local e = t and t.members[guid]

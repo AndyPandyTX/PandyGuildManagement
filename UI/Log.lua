@@ -55,10 +55,27 @@ local function buildRow(list)
     r.text = W.FS(r, 12, C.text)
     r.text:SetPoint("LEFT", 136, 0)
     r.text:SetPoint("RIGHT", -6, 0)
-    r:SetScript("OnClick", function(s)
+    local function member(s)
         local g = PGM.GuildDB()
-        if s.entry.guid and g and g.members[s.entry.guid] then UI:OpenProfile(s.entry.guid) end
+        return s.entry and s.entry.guid and g and g.members[s.entry.guid] and s.entry.guid
+    end
+    r:SetScript("OnClick", function(s, button)
+        local guid = member(s)
+        if not guid then return end
+        if button == "RightButton" then UI:MemberMenu(s, guid) else UI:OpenProfile(guid) end
     end)
+    r.onEnter = function(s)
+        if not (s.entry and s.entry.kind ~= "seeded") then return end
+        GameTooltip:SetOwner(s, "ANCHOR_CURSOR_RIGHT")
+        GameTooltip:SetText(PGM.LogText(s.entry), 1, 1, 1, 1, true)
+        GameTooltip:AddLine(PGM.Date(s.entry.t, true), 0.7, 0.7, 0.7)
+        if member(s) then
+            GameTooltip:AddLine("Click for profile, right-click for actions", 0.45, 0.45, 0.45)
+        else
+            GameTooltip:AddLine("No longer in the guild", 0.45, 0.45, 0.45)
+        end
+        GameTooltip:Show()
+    end
     return r
 end
 
@@ -78,14 +95,19 @@ local function build(p)
         p.list.offset = 0
         UI:Refresh()
     end
+    -- The chips are remembered between sessions, as the Roster's are.
+    local saved = PGM.opt("logOnly")
+    if type(saved) == "table" then state.only = saved end
     local prev = p.search
     for _, k in ipairs(KINDS) do
         local chip = W.Chip(p, k.label, function(s)
-            state.only[k.id] = not state.only[k.id]
+            state.only[k.id] = not state.only[k.id] or nil
+            PGM.setOpt("logOnly", state.only)
             p.list.offset = 0
             s:SetActive(state.only[k.id])
             UI:Refresh()
         end)
+        chip:SetActive(state.only[k.id])
         chip:SetPoint("LEFT", prev, "RIGHT", 8, 0)
         prev = chip
     end
@@ -120,7 +142,14 @@ end
 local function refresh(p)
     p.list:SetData(buildList(), true)
     p.count:SetText(#p.list.data .. " entries")
-    p.empty:SetText(#p.list.data == 0 and "No history yet. Joins, leaves and rank changes show up here." or "")
+    local g = PGM.GuildDB()
+    if #p.list.data > 0 then
+        p.empty:SetText("")
+    elseif g and #g.log > 0 then
+        p.empty:SetText("Nothing matches. Clear the search or the filters to see everything.")
+    else
+        p.empty:SetText("No history yet. Joins, leaves and rank changes show up here.")
+    end
 end
 
 UI:AddTab({ id = "log", label = "History", build = build, refresh = refresh })

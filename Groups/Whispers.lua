@@ -189,6 +189,7 @@ function G:OnWhisperSent(text, target)
     local p = people[keyOf(target)]
     if not p then return end
     addLine(p, text, true)
+    p.unread = 0   -- answered is read
     G:Fire("WHISPERS")
 end
 
@@ -287,6 +288,7 @@ function G:WhisperInvite(key)
     if G.RaidUp then G:RaidUp() end
     PGM.UI:Invite({ name = p.name, short = p.short })
     p.invited = GetTime()
+    p.unread = 0   -- dealt with is read
     G:Fire("WHISPERS")
     return true
 end
@@ -295,6 +297,10 @@ function G:WhisperReply(key)
     local p = people[key]
     if not p then return false end
     PGM.UI:Whisper({ name = p.name, short = p.short })
+    if p.unread > 0 then
+        p.unread = 0
+        G:Fire("WHISPERS")
+    end
     return true
 end
 

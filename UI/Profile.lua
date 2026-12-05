@@ -235,9 +235,13 @@ local function build()
         p.strip[i] = t
     end
 
+    -- Two lines when it needs them: the day is the point.
     p.played = W.FS(right, 12, C.text2)
-    p.played:SetPoint("TOPLEFT", 0, -62)
-    p.played:SetPoint("TOPRIGHT", 0, -62)
+    p.played:SetPoint("TOPLEFT", 0, -60)
+    p.played:SetPoint("TOPRIGHT", 0, -60)
+    p.played:SetWordWrap(true)
+    p.played:SetJustifyV("TOP")
+    p.played:SetHeight(28)
 
     local hl = W.FS(right, 13, C.accent)
     hl:SetPoint("TOPLEFT", 0, -92)
@@ -250,7 +254,21 @@ local function build()
         local t = W.FS(right, 12, C.text)
         t:SetPoint("TOPLEFT", 84, -112 - (i - 1) * 18)
         t:SetPoint("TOPRIGHT", 0, -112 - (i - 1) * 18)
-        p.history[i] = { date = d, text = t }
+        -- A long line is cut at the edge; hovering shows all of it.
+        local hit = CreateFrame("Frame", nil, right)
+        hit:SetPoint("TOPLEFT", 0, -112 - (i - 1) * 18)
+        hit:SetPoint("TOPRIGHT", 0, -112 - (i - 1) * 18)
+        hit:SetHeight(18)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(s)
+            if not s.entry then return end
+            GameTooltip:SetOwner(s, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(PGM.LogText(s.entry), 1, 1, 1, 1, true)
+            GameTooltip:AddLine(PGM.Date(s.entry.t, true), 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+        end)
+        hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        p.history[i] = { date = d, text = t, hit = hit }
     end
 
     -- Bottom: actions. The secure trio is placed over secureSpot.
@@ -343,6 +361,16 @@ function UI:RefreshProfile()
     p.rec = rec
     -- Actions only make sense for someone still in the guild.
     for _, b in ipairs({ p.whisper, p.invite }) do b:SetShown(rec ~= nil) end
+    -- ...and not for yourself, or an invite to someone offline: the same
+    -- rules as the right-click menu.
+    if rec then
+        local isMe = p.guid == PGM:MyGuid()
+        local can = { [p.whisper] = not isMe, [p.invite] = not isMe and rec.online and true or false }
+        for b, on in pairs(can) do
+            b:SetEnabled(on)
+            b:SetAlpha(on and 1 or 0.4)
+        end
+    end
     -- Teams and alt links are shared with the guild: officers only.
     local canEdit = rec ~= nil and PGM:CanEdit()
     for _, b in ipairs({ p.addTeam, p.link, p.linkBox }) do b:SetShown(canEdit) end
@@ -428,7 +456,7 @@ function UI:RefreshProfile()
     -- Attendance.
     local present, possible, strip = PGM:AttendanceFor(p.guid)
     if possible > 0 then
-        p.attText:SetText(("%d of the last %d raids (%d%%), counting alts. Newest on the left."):format(
+        p.attText:SetText(("%d of the last %d raids (%d%%) with alts. Newest on the left."):format(
             present, possible, present / possible * 100 + 0.5))
     else
         p.attText:SetText("No guild raids recorded since they joined.")
@@ -460,6 +488,7 @@ function UI:RefreshProfile()
     end
     for i, line in ipairs(p.history) do
         local e = entries[i]
+        line.hit.entry = e
         line.date:SetText(e and PGM.Date(e.t, true) or "")
         line.text:SetText(e and PGM.LogText(e) or (i == 1 and (PGM.Hex(C.text3) .. "No changes recorded yet.|r") or ""))
     end
