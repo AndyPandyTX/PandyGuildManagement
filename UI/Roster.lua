@@ -224,9 +224,24 @@ local function build(p)
         prev = chip
     end
 
+    -- What the search, filters and sort leave, in that order (a levelling
+    -- ladder: sort by level), or the whole guild by name.
     p.export = W.Button(p, "Export CSV", 96, 24)
     p.export:SetPoint("TOPRIGHT", 0, 0)
-    p.export:SetScript("OnClick", function() UI:ShowExport("Roster CSV", PGM:RosterCSV()) end)
+    p.export.tip = "Copy the list as CSV for a spreadsheet: what's showing, in this order, or the whole guild."
+    p.export:SetScript("OnClick", function(s)
+        local guids = {}
+        for i, it in ipairs(p.list.data or {}) do guids[i] = it.guid end
+        local total = PGM:CountMembers()
+        W.Menu(s, "Export CSV", {
+            { ("What's showing (%d), in this order"):format(#guids), function()
+                UI:ShowExport(("Roster CSV: %d of %d, as shown"):format(#guids, total), PGM:RosterCSV(guids))
+            end, disabled = #guids == 0 },
+            { ("Whole guild (%d), by name"):format(total), function()
+                UI:ShowExport(("Roster CSV: whole guild (%d)"):format(total), PGM:RosterCSV())
+            end },
+        })
+    end)
 
     p.count = W.FS(p, 11, C.text3, "RIGHT")
     p.count:SetPoint("RIGHT", p.export, "LEFT", -10, 0)

@@ -89,8 +89,26 @@ local function build(p)
         chip:SetPoint("LEFT", prev, "RIGHT", 8, 0)
         prev = chip
     end
+    -- What the search and filters leave, or all of it, for a spreadsheet
+    -- or a backup outside the game.
+    p.export = W.Button(p, "Export CSV", 96, 24)
+    p.export:SetPoint("TOPRIGHT", 0, 0)
+    p.export.tip = "Copy History as CSV for a spreadsheet: what's showing, or all of it."
+    p.export:SetScript("OnClick", function(s)
+        local shown = p.list.data or {}
+        local g = PGM.GuildDB()
+        local total = g and #g.log or 0
+        W.Menu(s, "Export CSV", {
+            { ("What's showing (%d)"):format(#shown), function()
+                UI:ShowExport(("History CSV: %d of %d"):format(#shown, total), PGM:LogCSV(shown))
+            end, disabled = #shown == 0 },
+            { ("All of History (%d)"):format(total), function()
+                UI:ShowExport(("History CSV: all %d entries"):format(total), PGM:LogCSV())
+            end, disabled = total == 0 },
+        })
+    end)
     p.count = W.FS(p, 11, C.text3, "RIGHT")
-    p.count:SetPoint("TOPRIGHT", 0, -6)
+    p.count:SetPoint("RIGHT", p.export, "LEFT", -10, 0)
 
     p.list = W.List(p, 22, buildRow, updateRow)
     p.list:SetPoint("TOPLEFT", 0, -34)

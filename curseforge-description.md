@@ -19,6 +19,7 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Search by name, rank, zone, notes, class, race or profession
 - Sortable columns, plus filters for online, max level, mains only, away 30d+ and "has the addon"
 - Right-click anyone to whisper or invite, or click to open their profile
+- Export what's showing as CSV, in the order shown, or the whole guild
 
 **Group finder**
 - Post a Mythic+ key, raid, delve or anything else; guildies ask to join in one click
@@ -87,6 +88,7 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Every join, rejoin, leave, promotion, demotion, rename and max-level ding, with filters
 - Shows who did it: "demoted by Natty", "removed from the guild by Natty", "invited by Natty", even for changes made while you were offline
 - When someone leaves or is removed, lists their characters still in the guild
+- Export what's showing, or all of it, as CSV
 
 ## Guild sync
 

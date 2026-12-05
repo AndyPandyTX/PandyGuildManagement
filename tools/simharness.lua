@@ -1451,6 +1451,53 @@ do
     local scribe = P:ProfessionCrafters(444, true)[1]
     check(scribe and scribe.guid == main and scribe.onlineAs and scribe.onlineAs.short == "Crafteralt",
         "an offline crafter whose player is online shows who to ask")
+    -- The roster as CSV: the whole guild by name, or the members asked
+    -- for, in the order asked.
+    local function names(text)
+        local out = {}
+        for line in (text .. "\n"):gmatch("(.-)\n") do out[#out + 1] = line:match("^([^,]*)") end
+        return out
+    end
+    -- (Progress.lua, with the M+ score, isn't loaded here.)
+    local noScore = not P.MPlusScore
+    if noScore then P.MPlusScore = function() end end
+    local members = 0
+    for _ in pairs(g.members) do members = members + 1 end
+    local all = names(P:RosterCSV())
+    local sorted = true
+    for i = 3, #all do if P.NameLess(all[i], all[i - 1]) then sorted = false end end
+    check(all[1] == "Name" and #all == members + 1 and sorted, "roster CSV: a heading, then everyone by name (" .. members .. ")")
+    local some = names(P:RosterCSV({ lone, "Player-0-GONE", alt }))
+    check(#some == 3 and some[2] == "Loneone" and some[3] == "Crafteralt",
+        "...or just the members asked for, in that order, skipping anyone who's left")
+    check(P:RosterCSV({ alt }):find("\nCrafteralt,[^\n]*Crafterone") ~= nil, "...with an alt's main on its line")
+    check(#names(P:RosterCSV({})) == 1, "...and nobody showing is a heading alone")
+    if noScore then P.MPlusScore = nil end
+
+    -- History as CSV: all of it newest first, or the entries asked for.
+    local function cells(line)
+        local out = {}
+        for cell in (line .. ","):gmatch("(.-),") do out[#out + 1] = cell end
+        return out
+    end
+    local hist = {}
+    for line in (P:LogCSV() .. "\n"):gmatch("(.-)\n") do hist[#hist + 1] = line end
+    check(hist[1]:sub(1, 20) == "Date,Time,Event,Name" and #hist == #g.log + 1,
+        "History CSV: a heading, then every entry (" .. #g.log .. ")")
+    local newest = g.log[#g.log]
+    check(cells(hist[2])[4] == newest.name and cells(hist[2])[1] == os.date("%Y-%m-%d", newest.t), "...newest first, with its date")
+    local kick = { t = now, kind = "leave", name = "Trollboi", class = "ROGUE", removed = true, by = "Magicpayne",
+        alts = { "Bank One", "Trollalt" } }
+    local up = { t = now, kind = "promote", name = "Tiferis", class = "MAGE", by = "Dazibanu", from = "Trial", to = "Raider" }
+    local ding = { t = now, kind = "maxlevel", name = "Speedy", class = "MAGE", level = 60 }
+    local some = {}
+    for line in (P:LogCSV({ kick, up, ding }) .. "\n"):gmatch("(.-)\n") do some[#some + 1] = line end
+    local k, u, d = cells(some[2]), cells(some[3]), cells(some[4])
+    check(#some == 4 and k[3] == "Removed" and k[4] == "Trollboi" and k[5] == P.ClassName("ROGUE") and k[6] == "Magicpayne",
+        "...or the entries asked for: a kick is Removed, with who did it")
+    check(k[9] == "Bank One; Trollalt" and not some[2]:find("|c", 1, true), "...the characters left behind, and no colour codes")
+    check(u[3] == "Promoted" and u[7] == "Trial" and u[8] == "Raider" and d[3] == "Max level" and d[8] == "60",
+        "...ranks under From and To, a ding's level under To")
     for _, guid in ipairs({ main, alt, lone }) do g.members[guid] = nil end
     P:RebuildAlts()
 end

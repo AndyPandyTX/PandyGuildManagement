@@ -391,20 +391,30 @@ local function csv(v)
     return v
 end
 
-local function row(t)
+-- n: how many cells, for a row that may have empty ones (a nil in the
+-- middle would otherwise end it early).
+local function row(t, n)
     local out = {}
-    for i = 1, #t do out[i] = csv(t[i]) end
+    for i = 1, n or #t do out[i] = csv(t[i]) end
     return table.concat(out, ",")
 end
 
-function PGM:RosterCSV()
+-- guids: just these members, in this order (what the Roster page is
+-- showing). Without it, the whole guild by name.
+function PGM:RosterCSV(guids)
     local g = PGM.GuildDB()
     if not g then return "Not in a guild." end
     local lines = { row({ "Name", "Realm", "Class", "Level", "Rank", "Main", "Last online", "Joined",
         "M+ score", "Race", "Professions", "Raid teams", "Raids attended", "Raids possible", "Public note", "Officer note" }) }
     local list = {}
-    for guid, rec in pairs(g.members) do list[#list + 1] = { guid = guid, rec = rec } end
-    table.sort(list, function(a, b) return PGM.NameLess(a.rec.name or "", b.rec.name or "") end)
+    if guids then
+        for _, guid in ipairs(guids) do
+            if g.members[guid] then list[#list + 1] = { guid = guid, rec = g.members[guid] } end
+        end
+    else
+        for guid, rec in pairs(g.members) do list[#list + 1] = { guid = guid, rec = rec } end
+        table.sort(list, function(a, b) return PGM.NameLess(a.rec.name or "", b.rec.name or "") end)
+    end
     for _, it in ipairs(list) do
         local rec = it.rec
         local main = PGM:KnownMain(it.guid) and g.members[PGM:KnownMain(it.guid)]
@@ -416,7 +426,38 @@ function PGM:RosterCSV()
             rec.joined and date("%Y-%m-%d", rec.joined) or "",
             PGM:MPlusScore(rec) or "", rec.race and PGM.RaceInfo(rec.race) or "", PGM.ProfText(rec) or "",
             PGM.TeamsText and PGM:TeamsText(it.guid) or "", present, possible, rec.note, rec.onote,
-        })
+        }, 16)
+    end
+    return table.concat(lines, "\n")
+end
+
+-- History as CSV. entries: just these, in this order (what the History
+-- page is showing). Without it, the whole log, newest first.
+local EVENT = {
+    join = "Joined", rejoin = "Rejoined", leave = "Left", promote = "Promoted", demote = "Demoted",
+    rename = "Renamed", maxlevel = "Max level", seeded = "Started tracking",
+}
+
+function PGM:LogCSV(entries)
+    local g = PGM.GuildDB()
+    if not g then return "Not in a guild." end
+    if not entries then
+        entries = {}
+        for i = #g.log, 1, -1 do entries[#entries + 1] = g.log[i] end
+    end
+    local lines = { row({ "Date", "Time", "Event", "Name", "Class", "By", "From", "To", "Still here", "What happened" }) }
+    for _, e in ipairs(entries) do
+        local k = e.kind
+        local event = (k == "leave" and e.removed) and "Removed" or EVENT[k] or tostring(k)
+        -- From and To are ranks, or the old name for a rename; a max-level
+        -- ding puts the level under To.
+        local to = e.to or (k == "maxlevel" and (e.level or PGM.MaxLevel())) or ""
+        local text = PGM.LogText(e):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        lines[#lines + 1] = row({
+            e.t and date("%Y-%m-%d", e.t) or "", e.t and date("%H:%M", e.t) or "", event,
+            k ~= "seeded" and e.name or "", e.class and PGM.ClassName(e.class) or "", e.by or "",
+            e.from or "", to, type(e.alts) == "table" and table.concat(e.alts, "; ") or "", text,
+        }, 10)
     end
     return table.concat(lines, "\n")
 end

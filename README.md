@@ -85,7 +85,9 @@ never loses it.
 notes, class, race and profession. Filters for online, max level, mains only
 and away 30d+. It shows alts, M+ score and raid attendance; hover a row for
 professions and raid teams. Click someone to open their profile; right-click
-to whisper or invite.
+to whisper or invite. **Export CSV** copies what the search, filters and sort
+leave, in the order shown (sort by level for a levelling ladder), or the whole
+guild by name for a backup.
 
 ![Roster](screenshots/02-roster.png)
 
@@ -179,6 +181,8 @@ max-level ding, with filters.
   characters still in the guild are listed ("Still here: Bobalt, Bobbank"),
   in History and in the chat announcement.
 - Search finds a name whether they made the change or it happened to them.
+- **Export CSV** copies what the search and filters leave, or all of it:
+  date, event, name, class, who did it, the ranks, and who they left behind.
 
 ![History](screenshots/08-history.png)
 
