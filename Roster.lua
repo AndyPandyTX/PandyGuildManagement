@@ -490,18 +490,18 @@ local MERGED_BY_HAND = { name = true, members = true, former = true, log = true,
 local function mergeRecord(cur, old)
     -- History: both, oldest first, each entry once, and only the first
     -- "Started tracking".
+    -- An older entry this record already has (the same moment, kind and
+    -- member) isn't taken twice. Two alike within one record both stay:
+    -- two promotions in a second are two promotions.
     local all, have = {}, {}
-    local function take(list)
-        for _, e in ipairs(list or {}) do
-            local sig = (e.t or 0) .. ":" .. tostring(e.kind) .. ":" .. tostring(e.guid)
-            if not have[sig] then
-                have[sig] = true
-                all[#all + 1] = { e = e, i = #all }
-            end
-        end
+    local function sig(e)
+        return (e.t or 0) .. ":" .. tostring(e.kind) .. ":" .. tostring(e.guid) .. ":" .. tostring(e.name)
     end
-    take(old.log)
-    take(cur.log)
+    for _, e in ipairs(cur.log or {}) do have[sig(e)] = true end
+    for _, e in ipairs(old.log or {}) do
+        if not have[sig(e)] then all[#all + 1] = { e = e, i = #all } end
+    end
+    for _, e in ipairs(cur.log or {}) do all[#all + 1] = { e = e, i = #all } end
     table.sort(all, function(a, b)
         local ta, tb = a.e.t or 0, b.e.t or 0
         if ta ~= tb then return ta < tb end
