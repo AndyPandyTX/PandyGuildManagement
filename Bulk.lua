@@ -201,6 +201,8 @@ end
 -- way has moved them off the rank it picked them at.
 local function matches(r, action, guid, rec, myRank, ctx, anyRank)
     if action == "kick" and PGM.BulkRuleOpen(r) then return false end
+    -- Someone who's said they're away isn't kicked or demoted for it.
+    if action ~= "promote" and PGM.AwayOf and PGM:AwayOf(guid) then return false end
     if not anyRank and r.ranks and next(r.ranks) and not r.ranks[rec.rankIndex] then return false end
     local away = daysAway(rec)
     -- An unknown last-online never counts as away: better to skip someone.

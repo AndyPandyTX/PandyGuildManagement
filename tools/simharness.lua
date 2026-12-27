@@ -214,7 +214,7 @@ local function newClient(guid, name)
         end,
     }
     local NS = {}
-    for _, f in ipairs({ "Core.lua", "Club.lua", "Roster.lua", "GuildEvents.lua", "Alts.lua", "Attendance.lua", "Teams.lua", "Sync.lua", "Grm.lua", "Activity.lua", "Bulk.lua", "Crafters.lua", "Notes.lua", "Check.lua" }) do
+    for _, f in ipairs({ "Core.lua", "Club.lua", "Roster.lua", "GuildEvents.lua", "Alts.lua", "Attendance.lua", "Teams.lua", "Sync.lua", "Grm.lua", "Activity.lua", "Bulk.lua", "Crafters.lua", "Notes.lua", "Away.lua", "News.lua", "Check.lua" }) do
         local fn, err = load(FILES[f], "@" .. f, "t", env)
         if not fn then error(err) end
         fn("PandyGuildManagement", NS)
@@ -468,6 +468,111 @@ do
         if c.PGM:TeamById(race.id) then left[#left + 1] = c.name or "?" end
     end
     check(#left == 0, "every copy agrees the team is gone (" .. table.concat(left, ",") .. ")")
+end
+
+print("-- away notices")
+do
+    local me, other = gid(13), gid(11)
+    check(A.PGM:AwayOf(me) == nil, "nobody is away to begin with")
+    check(C.PGM:SetAway(other, 7) == nil, "a member can't say someone else is away")
+    check(C.PGM:SetAway(me, 10, "moving\thouse") == true, "...but can say so for themselves")
+    local a = C.PGM:AwayOf(me)
+    check(a and a.note == "moving house" and a.till > C.PGM.Now() + 9 * 86400, "with a reason, until a day")
+    check(C.PGM.AwayText(a):find("^Away until %d+ %a+: moving house$") ~= nil, "...in words (" .. C.PGM.AwayText(a) .. ")")
+    run(20)
+    for _, c in ipairs({ A, B, D }) do
+        local got = c.PGM:AwayOf(me)
+        check(got and got.note == "moving house" and got.till == a.till, c.name .. " hears of it")
+    end
+    check(#A.PGM:AwayList() == 1 and A.PGM:AwayList()[1].guid == me, "the list of who's away has them")
+    -- An officer for someone else; and back again.
+    check(A.PGM:SetAway(other, 3) == true, "an officer says someone else is away")
+    run(20)
+    check(C.PGM:AwayOf(other) ~= nil and #C.PGM:AwayList() == 2, "...and everyone hears that too")
+    check(C.PGM:SetAway(me, 0) == true and C.PGM:AwayOf(me) == nil, "back: no longer away")
+    run(20)
+    check(A.PGM:AwayOf(me) == nil and B.PGM:AwayOf(me) == nil, "...for everyone")
+    -- One that's run out isn't away any more.
+    A.g.away[other].till = A.PGM.Now() - 5
+    check(A.PGM:AwayOf(other) == nil, "a notice that's run out is over")
+    A.PGM:SetAway(other, 0)
+    run(20)
+    check(#C.PGM:AwayList() == 0, "nobody is away at the end")
+end
+
+print("-- invite a team")
+do
+    local P, g = A.PGM, A.g
+    local t = P:CreateTeam("Invite Test")
+    local picked, was = {}, {}
+    for guid, rec in pairs(g.members) do
+        if guid ~= gid(10) and #picked < 7 and #(P:GroupOf(guid) or {}) <= 1 then
+            picked[#picked + 1] = guid
+            was[guid] = { rec.online, rec.mobile }
+            rec.online, rec.mobile = #picked <= 6, false
+            P:AddToTeam(t.id, guid)
+        end
+    end
+    P:SetSpot(t.id, picked[6], nil, "bench")
+    local sent = {}
+    local savedParty = A.env.C_PartyInfo
+    A.env.C_PartyInfo = { InviteUnit = function(name) sent[#sent + 1] = name end,
+        ConvertToRaid = function() A.env.IsInRaid = function() return true end end }
+    A.env.UnitIsGroupLeader = function() return true end
+    local plan = P:TeamInvitePlan(t.id)
+    check(#plan.invite == 5 and #plan.missing == 1, "the plan: five online, one not, the bench left out ("
+        .. #plan.invite .. ", " .. #plan.missing .. ")")
+    local n, line = P:InviteTeam(t.id)
+    check(n == 4 and #sent == 4 and line:find("1 more") and line:find("Not online"), "alone: four invites, and what's left (" .. line .. ")")
+    n = P:InviteTeam(t.id)
+    check(n == 1 and #sent == 5, "again: the fifth, not the four still deciding")
+    n, line = P:InviteTeam(t.id)
+    check(n == 0 and line:find("invite waiting"), "...and then nobody twice")
+    -- Someone on an alt: the alt is invited.
+    local spot, alt = picked[7], nil
+    for guid, rec in pairs(g.members) do
+        if not alt and guid ~= gid(10) and not t.members[guid] and #(P:GroupOf(guid) or {}) <= 1 then alt = guid end
+    end
+    local hadLink = g.links[alt]
+    P:LinkAlt(alt, spot)
+    was[alt] = { g.members[alt].online, g.members[alt].mobile }
+    g.members[alt].online, g.members[alt].mobile = true, false
+    plan = P:TeamInvitePlan(t.id)
+    local onAlt = false
+    for _, it in ipairs(plan.invite) do if it.rec.guid == alt and it.spot.guid == spot then onAlt = true end end
+    check(onAlt and #plan.missing == 0, "a raider who's on an alt is invited on the alt")
+    P:UnlinkAlt(alt)
+    g.links[alt] = hadLink
+    for guid, w in pairs(was) do g.members[guid].online, g.members[guid].mobile = w[1], w[2] end
+    A.env.C_PartyInfo, A.env.UnitIsGroupLeader = savedParty, nil
+    A.env.IsInRaid = function() return false end
+    P:DeleteTeam(t.id)
+    run(20)
+end
+
+print("-- news: what's new, and since you were last on")
+do
+    local P, g = A.PGM, A.g
+    local db = A.env.PandyGuildDB
+    db.newsSeen = nil
+    check(P:WhatsNew() ~= nil and #P:WhatsNew() > 0 and P:NewsDue(), "a new version has something to say, once")
+    P:NewsShown()
+    check(P:WhatsNew() == nil, "...and then it's been said")
+    local n = P:SinceLastOn()
+    check(n ~= nil and n.since == g.lastSince, "since: from the last visit, if there was one")
+    local keep = { g.lastSince, g.newsFor, #g.log }
+    g.lastSince, g.newsFor = P.Now() - 3 * 86400, nil
+    table.insert(g.log, { t = P.Now() - 86400, kind = "join", name = "Newbie One", class = "MAGE" })
+    table.insert(g.log, { t = P.Now() - 86400, kind = "leave", name = "Gone Two", class = "ROGUE" })
+    table.insert(g.log, { t = P.Now() - 86000, kind = "maxlevel", name = "Newbie One", class = "MAGE" })
+    table.insert(g.log, { t = P.Now() - 9 * 86400, kind = "join", name = "Old News", class = "MAGE" })
+    n = P:SinceLastOn()
+    check(#n.joined == 1 and #n.left == 1 and #n.maxed == 1 and n.any, "...joins, leaves and max levels since then, not before")
+    check(P:NewsDue(), "after days away with news, the window is due")
+    P:NewsShown()
+    check(not P:NewsDue(), "...once")
+    for i = #g.log, keep[3] + 1, -1 do table.remove(g.log, i) end
+    g.lastSince, g.newsFor = keep[1], keep[2]
 end
 
 print("-- guild notes")
@@ -1254,6 +1359,76 @@ P:ApplyRoster(snap, true)
 local last = g.log[#g.log]
 check(last.kind == "leave" and last.name == "Demonpandy", "Demonpandy's leave is logged")
 check(P.LogText(last):find("left the guild. Still here: Nattypandy", 1, true), "her main still here is listed: " .. P.LogText(last))
+
+print("-- one guild filed twice (the game changed its realm name)")
+do
+    local P, g = A.PGM, A.g
+    local db = A.env.PandyGuildDB
+    local first, n = nil, 0
+    local twin = { name = g.name, seeded = 900, lastScan = 5000, members = {}, former = {}, notes = {},
+        raids = { sessions = {} }, activity = { hours = { [1] = { n = 3 } } } }
+    for guid, rec in pairs(g.members) do
+        n = n + 1
+        if n <= 6 then
+            first = first or guid
+            twin.members[guid] = { guid = guid, short = rec.short, joined = 1000 }
+        end
+    end
+    twin.members["Player-1-0000F001"] = { guid = "Player-1-0000F001", short = "Gone Since" }
+    twin.former["Player-1-0000F002"] = { guid = "Player-1-0000F002", short = "Gone Before", left = 950 }
+    twin.log = { { t = 900, kind = "seeded", n = 6 }, { t = 1000, kind = "join", guid = first, name = "Early Bird" } }
+    twin.notes[first] = "from the old record"
+    -- Shared things: carried only where this record has none at all.
+    twin.teams = { oldteam = { id = "oldteam", name = "Old Team" } }
+    twin.guildNotes = { oldnote = { title = "Old note", u = 5 } }
+    twin.raids.sessions.oldnight = { id = "oldnight", start = 4000 }
+    twin.sync = { newest = 4500, teamDel = { gone = 4400 } }
+    local kept = { teams = g.teams, guildNotes = g.guildNotes, raids = g.raids, sync = g.sync }
+    local hadTeams = next(g.teams or {}) ~= nil
+    g.guildNotes, g.raids, g.sync = {}, { sessions = {}, idsDone = true }, { newest = 0 }
+    -- A guild of the same name with nobody in common isn't ours.
+    local stranger = { name = g.name, seeded = 1, members = { ["Player-9-0000A001"] = { short = "Some One" } },
+        former = {}, log = { { t = 5, kind = "join", name = "Some One" } }, notes = {} }
+    db.guilds["Twin-Key"], db.guilds["Stranger-Key"] = twin, stranger
+    local saved = { log = g.log, seeded = g.seeded, joined = g.members[first].joined, note = g.notes[first],
+        hours = g.activity and g.activity.hours and g.activity.hours[1] }
+    local copy = {}
+    for i, e in ipairs(g.log) do copy[i] = e end
+    g.log, g.notes[first] = copy, nil
+    local before = #g.log
+    local hadSeeded = 0
+    for _, e in ipairs(g.log) do if e.kind == "seeded" then hadSeeded = hadSeeded + 1 end end
+    local merged = P:MergeGuildRecords()
+    if FOREVER then
+        local seededNow = 0
+        for _, e in ipairs(g.log) do if e.kind == "seeded" then seededNow = seededNow + 1 end end
+        check(merged == 1 and db.guilds["Twin-Key"] == nil and db.mergedGuilds["Twin-Key"] == twin,
+            "the twin record is folded in and set aside")
+        check(g.log[1].t == 900 and g.log[2].name == "Early Bird" and #g.log == before + 2 - hadSeeded and seededNow == 1,
+            "...its History comes first, with one Started tracking")
+        local inOrder = true
+        for i = 2, #g.log do if (g.log[i].t or 0) < (g.log[i - 1].t or 0) then inOrder = false end end
+        check(inOrder and g.seeded == 900, "...in date order, tracked since the older record began")
+        check(g.members[first].joined == 1000 and g.notes[first] == "from the old record",
+            "...with join dates and my own notes where there were none")
+        check(g.former["Player-1-0000F001"] and g.former["Player-1-0000F001"].left == 5000
+            and g.former["Player-1-0000F002"] and g.former["Player-1-0000F002"].left == 950,
+            "...and who left, by then or since")
+        check(g.guildNotes.oldnote and g.raids.sessions.oldnight and g.sync.teamDel and g.sync.teamDel.gone == 4400,
+            "...and guild notes, raid nights and what was deleted, where this record had nothing")
+        check(hadTeams and g.teams.oldteam == nil or not hadTeams and g.teams.oldteam ~= nil,
+            "...but a table with anything in it is left as it is")
+        check(db.guilds["Stranger-Key"] == stranger, "a same-named guild with nobody in common is left alone")
+        check(P:MergeGuildRecords() == 0, "...and there's nothing to do a second time")
+    else
+        check(merged == 0 and db.guilds["Twin-Key"] == twin, "retail keeps same-named records apart (realms are real there)")
+    end
+    g.log, g.seeded, g.members[first].joined, g.notes[first] = saved.log, saved.seeded, saved.joined, saved.note
+    g.teams, g.guildNotes, g.raids, g.sync = kept.teams, kept.guildNotes, kept.raids, kept.sync
+    if g.activity and g.activity.hours then g.activity.hours[1] = saved.hours end
+    g.former["Player-1-0000F001"], g.former["Player-1-0000F002"] = nil, nil
+    db.guilds["Twin-Key"], db.guilds["Stranger-Key"], db.mergedGuilds = nil, nil, nil
+end
 
 print("-- rank shuffles and who's online")
 do

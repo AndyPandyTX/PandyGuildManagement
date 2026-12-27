@@ -117,6 +117,9 @@ local function seenText(rec)
         if rec.mobile then return PGM.Hex(C.blue) .. "Mobile|r" end
         return PGM.Hex(C.jade) .. (rec.zone ~= "" and rec.zone or "Online") .. "|r"
     end
+    -- Said they're away: that, not how long it's been.
+    local away = rec.guid and PGM:AwayOf(rec.guid)
+    if away then return PGM.Hex(C.amber) .. PGM.AwayText(away, true) .. "|r" end
     if not rec.lastOnline then return PGM.Hex(C.text3) .. "?|r" end
     local d = PGM.DaysSince(rec.lastOnline)
     local col = d < 7 and C.text or (d < 30 and C.text2 or (d < 60 and C.amber or C.red))
@@ -152,6 +155,8 @@ local function buildRow(list)
             GameTooltip:AddLine("Alt (main unknown - link them in their profile)", 0.7, 0.55, 1)
         end
         if it.alts > 0 then GameTooltip:AddLine(it.alts .. (it.alts == 1 and " alt" or " alts"), 0.7, 0.55, 1) end
+        local away = PGM:AwayOf(it.guid)
+        if away then GameTooltip:AddLine(PGM.AwayText(away), 1, 0.72, 0.3, true) end
         if rec.note ~= "" then GameTooltip:AddLine("Note: " .. rec.note, 0.8, 0.8, 0.8, true) end
         if rec.onote ~= "" then GameTooltip:AddLine("Officer: " .. rec.onote, 0.6, 0.9, 0.6, true) end
         local profs = PGM.ProfText(rec, true)
@@ -354,6 +359,51 @@ end
 -- The right-click menu for a guild member, wherever they're listed.
 -- (Promote, demote and remove aren't here: Blizzard only allows those from a
 -- real button click, so they live on the profile page.)
+-- "Away": yourself (any of your characters), or anyone for an officer.
+StaticPopupDialogs.PANDYGUILD_AWAY = {
+    text = "Away for how many days, and why?\nFor example: 10 moving house",
+    button1 = OKAY, button2 = CANCEL,
+    hasEditBox = true, maxLetters = 70,
+    OnAccept = function(self, guid)
+        local box = (self.GetEditBox and self:GetEditBox()) or self.editBox or self.EditBox
+        local days, why = (box and box:GetText() or ""):match("^%s*(%d+)%s*(.*)$")
+        if not days then
+            PGM.Print("Start with a number of days, like: 10 moving house")
+            return
+        end
+        local ok, err = PGM:SetAway(guid, tonumber(days), why)
+        if not ok then PGM.Print(err) end
+    end,
+    EditBoxOnEnterPressed = function(self)
+        local popup = self:GetParent()
+        StaticPopupDialogs.PANDYGUILD_AWAY.OnAccept(popup, popup.data)
+        popup:Hide()
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+function UI:AwayMenu(guid)
+    local function set(days)
+        return function()
+            local ok, err = PGM:SetAway(guid, days)
+            if not ok then PGM.Print(err) end
+        end
+    end
+    local sub = {
+        { "3 days", set(3) },
+        { "1 week", set(7) },
+        { "2 weeks", set(14) },
+        { "1 month", set(30) },
+        { "Other, with a reason...", function() StaticPopup_Show("PANDYGUILD_AWAY", nil, nil, guid) end },
+    }
+    if PGM:AwayOf(guid) then
+        sub[#sub + 1] = { divider = true }
+        sub[#sub + 1] = { "Back now", set(0) }
+    end
+    return { PGM:AwayOf(guid) and "Away (set)" or "Away", sub = sub }
+end
+
 function UI:MemberMenu(owner, guid, extra)
     local g = PGM.GuildDB()
     local rec = g and g.members[guid]
@@ -365,8 +415,9 @@ function UI:MemberMenu(owner, guid, extra)
         { "Whisper", function() UI:Whisper(rec) end, disabled = isMe },
         { "Invite to group", function() UI:Invite(rec) end, disabled = isMe or not rec.online },
         { "Open profile", function() UI:OpenProfile(guid) end },
-        { divider = true },
     }) do entries[#entries + 1] = e end
+    if PGM:CanSetAway(guid) then entries[#entries + 1] = UI:AwayMenu(guid) end
+    entries[#entries + 1] = { divider = true }
 
     -- Teams and alt links are shared with the guild: officers only.
     if not PGM:CanEdit() then

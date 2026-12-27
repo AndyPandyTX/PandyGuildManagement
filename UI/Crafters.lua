@@ -2,7 +2,8 @@
 -- window. Pick a recipe (in your own profession, or a guildie's recipe view)
 -- and it lists the guildies who know it, online first: click to whisper,
 -- right-click for more. It hangs off the window's right edge on the recipe
--- page only, and the header folds it away.
+-- page only, and the header folds it away. The x on the header (or the
+-- tick in Settings) turns it off altogether.
 --
 -- It's a plain frame parented to Blizzard's: nothing of theirs is changed,
 -- and the recipe comes from the event their recipe list already sends.
@@ -74,6 +75,9 @@ end
 
 local function paint()
     if not panel then return end
+    local off = PGM.opt("craftersOff") and true or false
+    panel:SetShown(not off)
+    if off then return end
     local fold = folded()
     panel:SetHeight(fold and 26 or HEIGHT)
     panel.body:SetShown(not fold)
@@ -154,7 +158,30 @@ local function build()
     title:SetPoint("LEFT", 8, 0)
     title:SetText("Guild crafters")
     panel.arrow = W.FS(head, 14, C.text2, "RIGHT")
-    panel.arrow:SetPoint("RIGHT", -8, 0)
+    panel.arrow:SetPoint("RIGHT", -30, 0)
+    -- Off altogether; Settings brings it back.
+    local close = CreateFrame("Button", nil, head)
+    close:SetSize(22, 22)
+    close:SetPoint("RIGHT", -3, 0)
+    local x = W.FS(close, 12, C.text2, "CENTER")
+    x:SetPoint("CENTER")
+    x:SetText("x")
+    close:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        UI.SetCraftersShown(false)
+        PGM.Print("Guild crafters panel hidden. To bring it back: /pgm, Settings, \"Guild crafters panel\".")
+    end)
+    close:SetScript("OnEnter", function(s)
+        x:SetTextColor(C.text[1], C.text[2], C.text[3])
+        GameTooltip:SetOwner(s, "ANCHOR_TOP")
+        GameTooltip:SetText("Hide this panel", 1, 1, 1)
+        GameTooltip:AddLine("Turn it back on in Settings.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    close:SetScript("OnLeave", function()
+        x:SetTextColor(C.text2[1], C.text2[2], C.text2[3])
+        GameTooltip:Hide()
+    end)
     head:SetScript("OnClick", function()
         PGM.setOpt("craftersFolded", not folded() or nil)
         paint()
@@ -197,6 +224,16 @@ local function build()
         place()
         paint()
     end)
+    paint()
+end
+
+function UI.CraftersShown()
+    return not PGM.opt("craftersOff")
+end
+
+function UI.SetCraftersShown(on)
+    PGM.setOpt("craftersOff", not on or nil)
+    if panel and on then place() end
     paint()
 end
 

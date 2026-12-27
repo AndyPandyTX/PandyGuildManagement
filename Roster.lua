@@ -451,6 +451,166 @@ PGM:RegisterEvent("PLAYER_REGEN_ENABLED", function()
     end
 end)
 
+-- ============================================================
+-- ONE GUILD, FILED TWICE
+-- ============================================================
+-- A guild is filed under its name and realm (PGM.GuildKey). On WoW Forever
+-- the game changed what it calls the realm (a name, then nothing, on
+-- 2026-11-20), so the same guild got a second, empty record and its
+-- History started over. After a roster read, a record with the same guild
+-- name and enough of the same members is folded into the current one:
+-- History in date order, join dates, former members, private notes and
+-- activity hours, wherever the current record has none; and whatever else
+-- the current record has nothing of at all (teams, alt links, guild notes,
+-- raid nights, recipes, bulk rules: everyone's record empties at the same
+-- moment, so there'd be nobody left to sync those back from). The old
+-- record is kept aside for 30 days (PandyGuildDB.mergedGuilds), then goes.
+
+local MERGED_KEEP = 30 * 86400
+
+-- The same guild? Enough of one's people (in it now or once) are in the
+-- other: five, or everyone in the smaller one.
+local function sameGuild(cur, old)
+    local shared = 0
+    for guid in pairs(old.members or {}) do
+        if cur.members[guid] or cur.former[guid] then shared = shared + 1 end
+    end
+    for guid in pairs(old.former or {}) do
+        if cur.members[guid] or cur.former[guid] then shared = shared + 1 end
+    end
+    local need = math.min(5, count(old.members or {}) + count(old.former or {}), count(cur.members) + count(cur.former))
+    return need > 0 and shared >= need
+end
+
+-- Handled one by one in mergeRecord, or not to be carried at all.
+local MERGED_BY_HAND = { name = true, members = true, former = true, log = true, notes = true, seeded = true,
+    lastScan = true, lastComplete = true, activity = true, raids = true, sync = true,
+    mergedAt = true, mergedInto = true }
+
+local function mergeRecord(cur, old)
+    -- History: both, oldest first, each entry once, and only the first
+    -- "Started tracking".
+    local all, have = {}, {}
+    local function take(list)
+        for _, e in ipairs(list or {}) do
+            local sig = (e.t or 0) .. ":" .. tostring(e.kind) .. ":" .. tostring(e.guid)
+            if not have[sig] then
+                have[sig] = true
+                all[#all + 1] = { e = e, i = #all }
+            end
+        end
+    end
+    take(old.log)
+    take(cur.log)
+    table.sort(all, function(a, b)
+        local ta, tb = a.e.t or 0, b.e.t or 0
+        if ta ~= tb then return ta < tb end
+        return a.i < b.i
+    end)
+    local log, seeded = {}, false
+    for _, it in ipairs(all) do
+        if it.e.kind ~= "seeded" or not seeded then log[#log + 1] = it.e end
+        if it.e.kind == "seeded" then seeded = true end
+    end
+    cur.log = log
+    PGM.TrimLog(cur)
+    if old.seeded and (not cur.seeded or old.seeded < cur.seeded) then cur.seeded = old.seeded end
+
+    -- When each member joined, where the older record knew.
+    for guid, rec in pairs(cur.members) do
+        local was = old.members and old.members[guid]
+        if was and was.joined and (not rec.joined or was.joined < rec.joined) then rec.joined = was.joined end
+    end
+    -- Who left: the old record's former members, and anyone in it who's
+    -- in neither list now (gone while the records changed over).
+    for guid, rec in pairs(old.former or {}) do
+        if not cur.members[guid] and not cur.former[guid] then cur.former[guid] = rec end
+    end
+    for guid, rec in pairs(old.members or {}) do
+        if not cur.members[guid] and not cur.former[guid] then
+            rec.left = rec.left or old.lastScan or PGM.Now()
+            rec.online = false
+            cur.former[guid] = rec
+        end
+    end
+    -- My own notes on people, my bulk rules, and the hours of activity.
+    cur.notes = cur.notes or {}
+    for guid, note in pairs(old.notes or {}) do
+        if type(note) == "string" and note ~= "" and (cur.notes[guid] == nil or cur.notes[guid] == "") then
+            cur.notes[guid] = note
+        end
+    end
+    -- Everything else, a whole table at a time and only where this record
+    -- has nothing: a table with anything in it is newer and has its own
+    -- deletions, which the older one mustn't undo.
+    for k, v in pairs(old) do
+        if not MERGED_BY_HAND[k] then
+            local mine = cur[k]
+            if mine == nil or (type(mine) == "table" and next(mine) == nil and type(v) == "table") then
+                cur[k] = v
+            end
+        end
+    end
+    -- Raid nights sit a level down, beside flags.
+    local nights = old.raids and old.raids.sessions
+    if type(nights) == "table" and next(nights) and not (cur.raids and cur.raids.sessions and next(cur.raids.sessions)) then
+        cur.raids = old.raids
+    end
+    -- What's been shared and deleted goes with them, if nothing has been
+    -- shared under this record yet.
+    if type(old.sync) == "table" and (old.sync.newest or 0) > 0 and (not cur.sync or (cur.sync.newest or 0) == 0) then
+        cur.sync = old.sync
+    end
+    if old.activity and type(old.activity.hours) == "table" then
+        cur.activity = cur.activity or {}
+        cur.activity.hours = cur.activity.hours or {}
+        for hour, e in pairs(old.activity.hours) do
+            if cur.activity.hours[hour] == nil then cur.activity.hours[hour] = e end
+        end
+    end
+end
+
+-- Returns how many records were folded in.
+function PGM:MergeGuildRecords()
+    local key, name = PGM.GuildKey()
+    local cur = PGM.GuildDB()
+    if not (PGM.IS_FOREVER and key and cur and cur.seeded and PandyGuildDB) then return 0 end
+    local n = 0
+    for otherKey, old in pairs(PandyGuildDB.guilds) do
+        if otherKey ~= key and type(old) == "table" and old.name == name and sameGuild(cur, old) then
+            local before = #cur.log
+            mergeRecord(cur, old)
+            old.mergedAt, old.mergedInto = PGM.Now(), key
+            PandyGuildDB.mergedGuilds = PandyGuildDB.mergedGuilds or {}
+            PandyGuildDB.mergedGuilds[otherKey] = old
+            PandyGuildDB.guilds[otherKey] = nil
+            n = n + 1
+            PGM.Print(("Found this guild saved twice (the game changed its realm name) and put it back together: %d older History entries are back."):format(
+                math.max(0, #cur.log - before)))
+        end
+    end
+    if n > 0 then
+        if PGM.RebuildAlts then PGM:RebuildAlts() end
+        PGM:Fire("LOG")
+        PGM:Fire("ROSTER")
+    end
+    return n
+end
+
+-- Once a session, after the first roster read that has members to
+-- compare. The set-aside copies go after 30 days.
+local checkedTwice = false
+PGM:On("ROSTER", function()
+    if checkedTwice then return end
+    local g = PGM.GuildDB()
+    if not (g and g.seeded and next(g.members)) then return end
+    checkedTwice = true
+    for k, old in pairs(PandyGuildDB.mergedGuilds or {}) do
+        if PGM.Now() - (old.mergedAt or 0) > MERGED_KEEP then PandyGuildDB.mergedGuilds[k] = nil end
+    end
+    PGM:MergeGuildRecords()
+end)
+
 PGM:On("LOGIN", function()
     -- Who was online when the game last closed isn't who's online now, and
     -- the first read may be a while coming (none at all inside some

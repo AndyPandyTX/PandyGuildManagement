@@ -122,6 +122,7 @@ local function store()
     g.skills = g.skills or {}
     g.skillU = g.skillU or {}
     g.known = g.known or {}
+    g.away = g.away or {}
     return g, s
 end
 
@@ -603,6 +604,19 @@ function PGM:SyncMyMain()
     sendPacked("1B", { { me, g.claimU[me], main } }, false)
 end
 
+-- An away notice (Away.lua): guid, stamp, until (0: back), reason.
+local function awayRow(guid, e)
+    return { guid, e.u or 0, e.till or 0, (e.note and e.note ~= "") and clean(e.note) or "-" }
+end
+
+function PGM:SyncAway(guid)
+    local g = store()
+    local e = g and g.away[guid]
+    if not (e and enabled()) then return end
+    mine(e.u)
+    sendPacked("1a", { awayRow(guid, e) }, false)
+end
+
 function PGM:SyncOfficerRank(rank)
     local _, s = store()
     if not s then return end
@@ -782,6 +796,11 @@ local function dump(target, since)
     for id, e in pairs(g.guildNotes) do
         if (e.u or 0) > since then sendNote(id, e) n = n + 1 end
     end
+    local aways = {}
+    for guid, e in pairs(g.away) do
+        if (e.u or 0) > since and g.members[guid] then aways[#aways + 1] = awayRow(guid, e) n = n + 1 end
+    end
+    sendPacked("1a", aways, true)
     for id, u in pairs(s.noteDel) do
         if u > since then send("1k", id, u) n = n + 1 end
     end
@@ -870,7 +889,7 @@ local handlers = {}
 PGM.SyncHandlers = handlers
 
 -- Record letters the core uses, and the ones kept for modules (see WIRE).
-local CORE_KINDS = "HVORETKMASPDCJBWYZLwyzhrnk"
+local CORE_KINDS = "HVORETKMASPDCJBWYZLwyzhrnka"
 
 -- A module claims a record letter: fn(fields, sender, senderRec) gets each
 -- record of that kind from a guild member, never one of our own. False if
@@ -1151,6 +1170,31 @@ function handlers.B(f, sender, rec)
             g.claims[guid] = main
             g.claimU[guid] = u
             Sync.lastApplied = PGM.Now()
+            changed("ROSTER")
+        end
+    end
+end
+
+-- An away notice: from one of that player's own characters, or an officer
+-- (who may set one for anybody, and relays them in a catch-up).
+function handlers.a(f, sender, rec)
+    if not rec then return end
+    local g = store()
+    local officer = PGM:IsOfficerRec(rec)
+    local group
+    for i = 2, #f, 4 do
+        local guid, u, till, note = f[i], clampU(f[i + 1]), tonumber(f[i + 2]), f[i + 3]
+        local own = guid == rec.guid
+        if not own and not officer and isGuid(guid) then
+            group = group or PGM:GroupOf(rec.guid) or {}
+            for _, id in ipairs(group) do own = own or id == guid end
+        end
+        if (own or officer) and isGuid(guid) and u and till and g.members[guid]
+            and u > ((g.away[guid] and g.away[guid].u) or 0) then
+            note = (note and note ~= "-" and note ~= "") and PGM.NoteCut(clean(note), PGM.AWAY_NOTE_MAX) or nil
+            g.away[guid] = { till = math.max(0, till), note = note, u = u, by = rec.short }
+            applied(u)
+            changed("AWAY")
             changed("ROSTER")
         end
     end
@@ -1589,7 +1633,7 @@ end)
 -- stale by then, and a catch-up sent for someone else is theirs, not ours to
 -- send the whole guild again. Seeing a record twice changes nothing, so
 -- resending is always safe.
-local KEEP = { C = true, B = true }
+local KEEP = { C = true, B = true, a = true }
 for kind in pairs(WRITES) do KEEP[kind] = true end
 local MAX_PENDING = 300
 local logout = CreateFrame("Frame")

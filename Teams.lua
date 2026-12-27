@@ -229,6 +229,116 @@ function PGM:AddGroupToTeam(id)
     return n
 end
 
+-- ============================================================
+-- INVITE A TEAM
+-- ============================================================
+-- Core and Trial spots (not the bench), on whichever of their characters
+-- is online. The game only invites from a click and holds five until the
+-- party is a raid, so it's a click or two: PGM:InviteTeam does what one
+-- click can and says what's left.
+
+local invitedAt = {}          -- by character: don't re-invite one still deciding
+local INVITE_AGAIN = 45
+
+-- Who's in my group now, by character.
+local function groupGuids()
+    local here, n = {}, 0
+    local prefix = IsInRaid() and "raid" or "party"
+    for i = 1, GetNumGroupMembers() or 0 do
+        local ok, guid = pcall(UnitGUID, prefix .. i)
+        guid = ok and PGM.Plain(guid) or nil
+        if guid and not here[guid] then here[guid] = true n = n + 1 end
+    end
+    return here, n
+end
+
+-- { invite = { { rec = whoToInvite, spot = teamMemberRec } }, here = n,
+--   missing = { names }, away = { names } }
+function PGM:TeamInvitePlan(id)
+    local g, t = PGM.GuildDB(), PGM:TeamById(id)
+    if not (g and t) then return nil end
+    local plan = { invite = {}, here = 0, missing = {}, away = {} }
+    local here = groupGuids()
+    local me = PGM:MyGuid()
+    for guid, e in pairs(t.members or {}) do
+        local spot = g.members[guid]
+        if spot and e.status ~= "bench" then
+            local group = PGM:GroupOf(guid) or { guid }
+            local mine, inGroup, online = false, false, nil
+            for _, other in ipairs(group) do
+                if other == me then mine = true end
+                if here[other] then inGroup = true end
+                local orec = g.members[other]
+                if orec and orec.online and not orec.mobile and (other == guid or not online) then online = orec end
+            end
+            if mine or inGroup then
+                plan.here = plan.here + 1
+            elseif online then
+                plan.invite[#plan.invite + 1] = { rec = online, spot = spot }
+            elseif PGM.AwayOf and PGM:AwayOf(guid) then
+                plan.away[#plan.away + 1] = spot.short or "?"
+            else
+                plan.missing[#plan.missing + 1] = spot.short or "?"
+            end
+        end
+    end
+    table.sort(plan.invite, function(a, b) return PGM.NameLess(a.spot.short, b.spot.short) end)
+    table.sort(plan.missing, PGM.NameLess)
+    table.sort(plan.away, PGM.NameLess)
+    return plan
+end
+
+-- One click's worth. Returns how many were invited and a line to print.
+function PGM:InviteTeam(id)
+    local plan = PGM:TeamInvitePlan(id)
+    if not plan then return 0, "No such team." end
+    local invite = C_PartyInfo and C_PartyInfo.InviteUnit
+    if not invite then return 0, "The game won't let addons invite here." end
+    local _, inGroup = groupGuids()
+    local grouped = (GetNumGroupMembers() or 0) > 0
+    if grouped and not (UnitIsGroupLeader("player") or (UnitIsGroupAssistant and UnitIsGroupAssistant("player"))) then
+        return 0, "Only the group's leader (or a raid assistant) can invite."
+    end
+    local now, todo = GetTime(), {}
+    for _, it in ipairs(plan.invite) do
+        if not (invitedAt[it.rec.guid] and now - invitedAt[it.rec.guid] < INVITE_AGAIN) then todo[#todo + 1] = it end
+    end
+    local tail = ""
+    if #plan.missing > 0 then tail = tail .. " Not online: " .. table.concat(plan.missing, ", ") .. "." end
+    if #plan.away > 0 then tail = tail .. " Away: " .. table.concat(plan.away, ", ") .. "." end
+    if #todo == 0 then
+        return 0, (#plan.invite > 0 and "Everyone online has an invite waiting." or "Nobody else on the team is online.") .. tail
+    end
+    -- A party holds five: fill it, and make it a raid as soon as there is one.
+    local room = #todo
+    local note = ""
+    if not IsInRaid() then
+        if grouped and #todo > 4 - inGroup then
+            local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
+            -- The change takes a moment: the rest go on the next click.
+            if convert and UnitIsGroupLeader("player") and pcall(convert) then note = " Made it a raid." end
+            room = math.max(0, 4 - inGroup)
+        elseif not grouped then
+            room = math.min(room, 4)
+        end
+    end
+    local sent, as = 0, {}
+    for i = 1, room do
+        local it = todo[i]
+        invite(PGM.CommandName(it.rec))
+        invitedAt[it.rec.guid] = now
+        sent = sent + 1
+        if it.rec.guid ~= it.spot.guid then as[#as + 1] = (it.spot.short or "?") .. " on " .. (it.rec.short or "?") end
+    end
+    local line = ("Invited %d.%s"):format(sent, note)
+    if #as > 0 then line = line .. " On other characters: " .. table.concat(as, ", ") .. "." end
+    if sent < #todo then
+        line = line .. (" %d more: click Invite team again%s."):format(#todo - sent,
+            grouped and "" or " once someone has joined")
+    end
+    return sent, line .. tail
+end
+
 -- The teams a character is on, counting their main's and alts' spots.
 function PGM:TeamsOf(guid)
     local out = {}

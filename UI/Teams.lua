@@ -147,6 +147,8 @@ local function memberUpdate(r, it)
     r.status.fs:SetText(PGM.Hex(sc) .. (PGM.STATUS_LABEL[e.status] or e.status) .. "|r")
     if rec.online then
         r.seen:SetText(PGM.Hex(C.jade) .. "Online|r")
+    elseif PGM:AwayOf(rec.guid) then
+        r.seen:SetText(PGM.Hex(C.amber) .. PGM.AwayText(PGM:AwayOf(rec.guid), true) .. "|r")
     else
         r.seen:SetText(PGM.AgoText(rec.lastOnline))
     end
@@ -249,6 +251,17 @@ local function build(p)
     p.delete:SetScript("OnClick", function()
         local t = selectedTeam()
         if t then StaticPopup_Show("PANDYGUILD_DELETE_TEAM", t.name, nil, t.id) end
+    end)
+
+    -- For anyone, not just officers: it's your own party.
+    p.invite = W.Button(d, "Invite team", 96, 26)
+    p.invite:SetPoint("RIGHT", p.delete, "LEFT", -6, 0)
+    p.invite.tip = "Invites everyone on the team who's online and not on the bench, on whichever character they're on. A party holds five: once someone has joined, click again to make it a raid and invite the rest."
+    p.invite:SetScript("OnClick", function()
+        local t = selectedTeam()
+        if not t then return end
+        local _, line = PGM:InviteTeam(t.id)
+        PGM.Print(t.name .. ": " .. line)
     end)
 
     p.comp = W.FS(d, 13, C.text)

@@ -20,6 +20,16 @@ raiding guilds:
 - **Raid attendance:** recorded automatically, no setup
 - **Play-time activity:** average and peak online, the guild's busiest times,
   and when each member usually plays
+- **Away notices:** say you're away until a date (right-click yourself on the
+  Roster, or `/pgm away 10 moving house`); officers can set one for anybody.
+  It shows on the roster, raid teams and profiles for everyone running the
+  addon, and Bulk Actions won't kick or demote someone who's away.
+  `/pgm back` clears it.
+- **News:** a small window with what's new in this version (once), and what
+  happened since you were last on: who joined, left or reached max level,
+  rank changes, guild notes you haven't read, who's away, and who your
+  promotion rules pick. It opens with the main window after eight hours or
+  more away, and `/pgm news` opens it any time.
 - **Roster, professions and history:** searchable, sortable, with safe
   promote/demote buttons
 
@@ -131,7 +141,8 @@ your local time. Each profile also shows that member's play time.
 - **Guild crafters on the profession window:** whenever you look at a
   recipe in Blizzard's profession window (yours or a guildie's), a panel
   beside it lists the guildies who know it. Click a name to whisper them.
-  Click the panel's header to fold it away.
+  Click the panel's header to fold it away, or its x to hide it (Settings
+  has a "Guild crafters panel" tick to bring it back).
 
 ![Professions](screenshots/05-professions.png)
 
@@ -157,6 +168,10 @@ it in their catch-up when they log in.
 - Shows the team's makeup and which raid buffs it's missing (Arcane Intellect, Fortitude, Battle Shout and so on).
 - Shows each member's attendance at that team's raids only.
 - Add people by name (guildies' names pop up as you type), or use "Add my group" during a raid.
+- **Invite team:** invites everyone on the team who's online and not on the
+  bench, on whichever character they're on, and says who isn't online or is
+  away. A party holds five, so once someone has joined, click again: it
+  becomes a raid and the rest are invited.
 - **Paste list:** copy the cells from a spreadsheet (a wowaudit sheet, for
   example), or paste CSV or flat JSON, one character per line. Any column can
   be the name (`Name` or `Name-Realm`); other columns can give the role
@@ -407,6 +422,7 @@ guild addon messages.
 - **Shared with everyone:** raid teams (members, roles, status, note tags,
   schedule), recorded raid nights, alt links made by officers, the guild's
   notes, and which of their own characters players have linked.
+- **Away notices:** a player's own, or one an officer set for them.
 - **Never shared:** private notes, settings and your accent colour.
 - **Who can edit:** officers only. Everyone else sees shared teams and raid
   nights read-only, with the edit buttons hidden. The one thing anyone can

@@ -20,6 +20,7 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Sortable columns, plus filters for online, max level, mains only, away 30d+ and "has the addon"
 - Right-click anyone to whisper or invite, or click to open their profile
 - Export what's showing as CSV, in the order shown, or the whole guild
+- Away notices: say you're away until a date, or an officer sets it for you; it shows on the roster, teams and profiles
 
 **Group finder**
 - Post a Mythic+ key, raid, delve or anything else; guildies ask to join in one click
@@ -35,6 +36,7 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Built from the tags in your guild notes, and can be kept in sync with them. Members you remove by hand stay removed.
 - Add by name, with guildies' names suggested as you type
 - Paste a roster from a spreadsheet (like wowaudit) or CSV, with roles and Core / Trial / Bench
+- Invite team: one button invites everyone on the team who's online, on whichever character they're on
 - Shows which Midnight raid buffs and utility each team is missing
 - Attendance per team, counted only at that team's raids
 
@@ -85,12 +87,15 @@ Bugs, ideas or questions? Join the [Discord](https://discord.gg/tDtNKncGRT).
 - Review everyone it picks and untick anyone to spare
 - Then press one button or hotkey per batch, several people at a time
 - Leaves raid team members alone, and anyone whose alt or main was on recently, unless you say otherwise
+- Never kicks or demotes someone who's marked away
+- Tells you at login when your promotion rules pick someone
 
 **History**
 - Every join, rejoin, leave, promotion, demotion, rename and max-level ding, with filters
 - Shows who did it: "demoted by Natty", "removed from the guild by Natty", "invited by Natty", even for changes made while you were offline
 - When someone leaves or is removed, lists their characters still in the guild
 - Export what's showing, or all of it, as CSV
+- A News window: what happened since you were last on, and what's new in each version
 
 ## Guild sync
 

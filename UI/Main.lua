@@ -619,6 +619,7 @@ PGM:On("TEAMS", queueRefresh)
 PGM:On("SYNC", queueRefresh)
 PGM:On("ACTIVITY", queueRefresh)
 PGM:On("LOG", queueRefresh)
+PGM:On("AWAY", queueRefresh)
 -- Unread guild notes, counted on the Notes tab.
 local function notesCount()
     local b = UI.frame and UI.frame.navButtons and UI.frame.navButtons.notes

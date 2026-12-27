@@ -490,6 +490,27 @@ SlashCmdList.PANDYGUILD = function(input)
     elseif cmd == "debug" then
         PandyGuildDB.debug = not PandyGuildDB.debug
         PGM.Print("Debug", PandyGuildDB.debug and "on" or "off")
+    elseif cmd == "news" or cmd == "new" then
+        PGM.UI:ShowNews(true)
+    elseif cmd == "back" or cmd == "away" or cmd:find("^away%s") then
+        -- /pgm away 10 moving house, /pgm back
+        local days, why = (strtrim(input or "")):match("^%a+%s+(%d+)%s*(.*)$")
+        if cmd == "away" then
+            local a = PGM:AwayOf(PGM:MyGuid())
+            PGM.Print(a and (PGM.AwayText(a) .. ". /pgm back to clear it.")
+                or "Not away. /pgm away <days> [why], for example: /pgm away 10 moving house")
+        elseif cmd ~= "back" and not days then
+            PGM.Print("How many days? For example: /pgm away 10 moving house")
+        else
+            local ok, err = PGM:SetAway(PGM:MyGuid(), cmd == "back" and 0 or tonumber(days), why)
+            if not ok then
+                PGM.Print(err)
+            elseif cmd == "back" then
+                PGM.Print("Welcome back: you're no longer marked away.")
+            else
+                PGM.Print(PGM.AwayText(PGM:AwayOf(PGM:MyGuid())) .. ". The guild's copies of the addon show it. /pgm back to clear it.")
+            end
+        end
     elseif PGM.FindMember and PGM:FindMember(cmd) then
         PGM.UI:OpenProfile(PGM:FindMember(cmd))   -- /pgm <a member's name>
     else
@@ -497,6 +518,8 @@ SlashCmdList.PANDYGUILD = function(input)
         PGM.Print("  /pgm - open or close the window")
         PGM.Print("  /pgm overview | roster | activity | professions | teams | raids | log | notes | bulk | users | settings - open a page")
         PGM.Print("  /pgm <name> - open a guild member's profile")
+        PGM.Print("  /pgm news - what's new, and what happened since you were last on")
+        PGM.Print("  /pgm away <days> [why] | back - tell the guild you're away, or back")
         PGM.Print("  /pgm export - the whole roster as CSV (the Roster page exports what it's showing)")
         PGM.Print("  /pgm scan - refresh the roster now")
         PGM.Print("  /pgm minimap - show or hide the minimap button")

@@ -404,6 +404,10 @@ function UI:RefreshProfile()
     else
         p.status:SetText("Unknown")
     end
+    local away = PGM:AwayOf(p.guid)
+    if away then
+        p.status:SetText((p.status:GetText() or "") .. "  " .. PGM.Hex(C.amber) .. PGM.AwayText(away) .. "|r")
+    end
     if rec.joined then
         p.joined:SetText(("%s (%s)"):format(PGM.Date(rec.joined), PGM.AgoText(rec.joined)))
     else

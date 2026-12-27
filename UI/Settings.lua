@@ -290,6 +290,14 @@ local function build(p)
     p.openChips = PandyGuildGroups.UI.OpenOnChips(p)
     p.openChips[1]:SetPoint("TOPLEFT", X + 76, -530)
 
+    -- The panel beside Blizzard's profession window (UI\Crafters.lua).
+    p.craftersCheck = W.Check(p, "Guild crafters panel",
+        function() return UI.CraftersShown() end,
+        function(v) UI.SetCraftersShown(v) end)
+    p.craftersCheck:SetPoint("TOPLEFT", X, -566)
+    p.craftersCheck:SetWidth(310)
+    p.craftersCheck.tip = "The panel beside the game's profession window that lists the guildies who know the recipe you're looking at."
+
     p.grmButton:SetScript("OnClick", function()
         local res, err = PGM:ImportGRM()
         if not res then
@@ -362,6 +370,7 @@ local function refresh(p)
     p.grmText:SetText(table.concat(grmLines, "\n"))
     p.grmButton:SetShown(grmReady)
     p.groupsCheck:Sync()
+    p.craftersCheck:Sync()
     local on = PandyGuildGroups:IsEnabled()
     p.openLabel:SetShown(on)
     p.openChips:SetShown(on)
